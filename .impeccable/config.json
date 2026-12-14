@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-14T21:23:55.231Z",
+        "reason": "Claude decided: Inter is the bundled diagram font embedded in SVG/PNG exports for neutral, legible UML text; documented in DESIGN.md Typography; not yet confirmed by the user"
+      }
+    ]
+  }
+}
