@@ -4,6 +4,7 @@
  */
 import type { EndKind, Relation } from "../uml/model";
 import type { Point, Rect } from "./layout";
+import { EDGE_FONT, measureTextWidth } from "./metrics";
 
 export interface EndShape {
   kind: EndKind;
@@ -34,6 +35,10 @@ const ARROW_LENGTH = 11;
 const ARROW_HALF = 6;
 const LOLLIPOP_RADIUS = 6;
 const FAN_STEP = 18;
+/** Line height of relation and transition labels (as drawn by the SVG components). */
+const LABEL_LINE = 15;
+/** Space between a self-loop and its label. */
+const LOOP_LABEL_GAP = 3;
 
 function getCenter(r: Rect): Point {
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -115,16 +120,36 @@ function computeFanOffsets(relations: Relation[]): Map<string, number> {
   return offsets;
 }
 
+/** Corners for the self-loops of one box, in order: top right, bottom right, bottom left, top left. */
+const LOOP_CORNERS = [
+  { sx: 1, sy: -1 },
+  { sx: 1, sy: 1 },
+  { sx: -1, sy: 1 },
+  { sx: -1, sy: -1 },
+] as const;
+
+/**
+ * The `index`-th self-loop of a box: from a side to the top or bottom at one
+ * corner. Each loop gets its own corner (so labels never sit on another
+ * loop); from the fifth on, loops repeat the corners a size larger and
+ * the inner loop's label may then touch the outer loop.
+ */
 function createSelfLoop(rel: Relation, rect: Rect, index: number): RelationGeometry {
-  const size = 26 + index * 14;
-  const start = { x: rect.x + rect.width, y: rect.y + Math.min(rect.height / 2, 24) };
-  const end = { x: rect.x + rect.width - Math.min(rect.width / 2, 30), y: rect.y };
-  const from = createEndShape(rel.fromEnd, start, { x: 1, y: 0 });
-  const to = createEndShape(rel.toEnd, end, { x: 0, y: -1 });
-  const c1 = { x: start.x + size * 1.6, y: start.y };
-  const c2 = { x: end.x, y: end.y - size * 1.6 };
+  const { sx, sy } = LOOP_CORNERS[index % LOOP_CORNERS.length];
+  const size = 26 + Math.floor(index / LOOP_CORNERS.length) * 14;
+  const corner = { x: sx > 0 ? rect.x + rect.width : rect.x, y: sy < 0 ? rect.y : rect.y + rect.height };
+  const start = { x: corner.x, y: corner.y - sy * Math.min(rect.height / 2, 24) };
+  const end = { x: corner.x - sx * Math.min(rect.width / 2, 30), y: corner.y };
+  const from = createEndShape(rel.fromEnd, start, { x: sx, y: 0 });
+  const to = createEndShape(rel.toEnd, end, { x: 0, y: sy });
+  const c1 = { x: start.x + sx * size * 1.6, y: start.y };
+  const c2 = { x: end.x, y: end.y + sy * size * 1.6 };
   const path = `M ${formatPoint(from.lineEnd)} C ${formatPoint(c1)} ${formatPoint(c2)} ${formatPoint(to.lineEnd)}`;
-  const mid = { x: start.x + size * 0.75, y: end.y - size * 0.75 };
+  // The outermost point of the loop: the curve at t = 1/2.
+  const mid = {
+    x: (from.lineEnd.x + 3 * c1.x + 3 * c2.x + to.lineEnd.x) / 8,
+    y: (from.lineEnd.y + 3 * c1.y + 3 * c2.y + to.lineEnd.y) / 8,
+  };
   return {
     id: rel.id,
     path,
@@ -133,10 +158,22 @@ function createSelfLoop(rel: Relation, rect: Rect, index: number): RelationGeome
     mid,
     fromShape: from.shape,
     toShape: to.shape,
-    fromCardinality: rel.fromCardinality ? { x: start.x + 14, y: start.y + 16 } : null,
-    toCardinality: rel.toCardinality ? { x: end.x - 16, y: end.y - 10 } : null,
-    label: rel.label ? { x: mid.x + 10, y: mid.y - 6 } : null,
+    fromCardinality: rel.fromCardinality ? { x: start.x + sx * 14, y: start.y - sy * 16 } : null,
+    toCardinality: rel.toCardinality ? { x: end.x - sx * 16, y: end.y + sy * 10 } : null,
+    label: rel.label ? placeLoopLabel(rel.label, mid, sx, sy) : null,
   };
+}
+
+/**
+ * Center of a self-loop's label: diagonally outward from the loop's outermost
+ * point (away from the box corner), with the label's corner next to the loop,
+ * so the text touches neither the loop nor the box.
+ */
+function placeLoopLabel(label: string, apex: Point, sx: number, sy: number): Point {
+  const lines = label.split("\n");
+  const halfWidth = Math.max(...lines.map((line) => measureTextWidth(line, EDGE_FONT))) / 2;
+  const halfHeight = (lines.length * LABEL_LINE) / 2;
+  return { x: apex.x + sx * (LOOP_LABEL_GAP + halfWidth), y: apex.y + sy * (LOOP_LABEL_GAP + halfHeight) };
 }
 
 /** Where a line leaves a shape; rectangles by default, other modes pass circles and diamonds. */

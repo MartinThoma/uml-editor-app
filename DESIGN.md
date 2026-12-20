@@ -99,7 +99,7 @@ State diagrams:
 - Plain and abstract classes always show both compartments (an empty one is a 10px strip), as in UML; interfaces and enumerations show only non-empty compartments.
 - Multiplicities sit 22px from the line end, 12px to the side; labels sit at the line's middle in italics. Both have a halo in the paper color so lines never cut through text.
 - Notes: pale yellow with a folded corner, text wrapped at 240px, connected to their class by a dashed line.
-- Relations are straight lines between box borders. Several relations between the same two classes fan out 18px apart; a relation from a class to itself is a loop at its top-right corner.
+- Relations are straight lines between box borders. Several relations between the same two classes fan out 18px apart; a relation from a class (or state) to itself is a loop at a corner: the first at the top right, then bottom right, bottom left and top left, and from the fifth on the corners again with larger loops. Its label sits diagonally outside the loop, its nearest corner 3px from the loop's outermost point, so it touches neither the loop nor the box.
 - Selection: a 2px accent outline 3px outside the box; a selected relation gets a soft accent underlay.
 
 ### Sequence diagrams

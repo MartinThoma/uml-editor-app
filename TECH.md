@@ -89,7 +89,7 @@ Unit tests (`*.test.ts`) check that each edit produces the expected text and tha
   - Some positions → each new shape tries spots around a connected, placed shape (below, right, left, above, in widening rings) and else to the right of everything, avoiding overlaps.
   - When one class disappears and one appears in the same edit (typing a rename), the new name inherits the position (and its notes' positions).
   - Positions of deleted shapes are kept (so retyping finds the old place) until there are more than 100 stale ones.
-- **Relations** (and state transitions) are straight lines between the box borders (ray–rectangle clipping; circles and diamonds for state pseudo-states), fanned 18px apart when parallel, loops for self-relations. End decorations are explicit polygons (not SVG markers) so they survive in any SVG consumer.
+- **Relations** (and state transitions) are straight lines between the box borders (ray–rectangle clipping; circles and diamonds for state pseudo-states), fanned 18px apart when parallel, loops for self-relations (one cubic Bézier per box corner; the label is placed from the curve's point at t = ½ and the label's measured width). End decorations are explicit polygons (not SVG markers) so they survive in any SVG consumer.
 - **Shortcuts** live in one table (`src/ui/shortcuts.ts`) used by the window keydown handler and the help dialog. Diagram-scope shortcuts are skipped in text fields, and Enter/arrows/Backspace are skipped on focused buttons and links.
 - **Palette sync:** the light `--uml-*` values in `src/styles.css` and `EXPORT_PALETTE` in `src/export/exportDiagram.ts` must stay equal.
 - **Icons:** sources in `public/icons/*.svg`, PNGs rendered with `make icons` (rsvg-convert).
