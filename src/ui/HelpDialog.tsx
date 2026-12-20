@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import type { DiagramKind } from "../common/source";
 import type { UpdateCheckResult } from "../pwa/autoUpdate";
 import { IconClose, IconExternal } from "./icons";
 import { formatKey, SHORTCUTS, type Shortcut } from "./shortcuts";
@@ -21,27 +22,73 @@ const CHECK_MESSAGES: Record<UpdateCheckResult, string> = {
   error: "Could not reach the server to check for updates.",
 };
 
-const GESTURES: [string, string][] = [
-  ["Double-click empty space", "Add a class there"],
-  ["Double-click a class name, member or note", "Edit it in place"],
-  ["Double-click below a class's members", "Add an attribute or method"],
-  ["Drag the round handle of a selected class", "Connect it to another class, or drop on empty space for a new connected class"],
+const COMMON_GESTURES: [string, string][] = [
   ["Drag empty space, or scroll", "Move the view"],
   ["Ctrl/⌘ + scroll, or pinch", "Zoom"],
 ];
 
-const SYNTAX: [string, string][] = [
-  ["class Order {\n  +int id\n  +total() float\n}", "A class with an attribute and a method"],
-  ["<<interface>> Payable", "Interface (also abstract, enumeration)"],
-  ["Animal <|-- Duck", "Inheritance: Duck extends Animal"],
-  ["Duck ..|> Swimmer", "Realization: Duck implements Swimmer"],
-  ["Car *-- Wheel", "Composition (Car owns Wheel)"],
-  ["Team o-- Player", "Aggregation"],
-  ["Order --> Customer", "Association"],
-  ["Order ..> Logger", "Dependency"],
-  ['Customer "1" --> "*" Order : places', "Multiplicities and a label"],
-  ['note for Order "Text"', "A note attached to a class"],
-];
+const GESTURES: Record<DiagramKind, [string, string][]> = {
+  class: [
+    ["Double-click empty space", "Add a class there"],
+    ["Double-click a class name, member or note", "Edit it in place"],
+    ["Double-click below a class's members", "Add an attribute or method"],
+    ["Drag the round handle of a selected class", "Connect it to another class, or drop on empty space for a new connected class"],
+  ],
+  sequence: [
+    ["Double-click empty space", "Add a participant there"],
+    ["Double-click a name, message, note or frame condition", "Edit it in place"],
+    ["Drag a participant sideways", "Change the order of the lifelines"],
+    ["Drag the round handle below a selected participant", "Send a message to the lifeline where you release it, at that height; to its own lifeline for a self message; to empty space for a new participant"],
+  ],
+  state: [
+    ["Double-click empty space", "Add a state there (inside a composite state if you are in its frame)"],
+    ["Double-click a state name, description, transition or note", "Edit it in place"],
+    ["Drag a composite state's frame", "Move it with everything inside"],
+    ["Drag the round handle of a selected state", "Add a transition to another state, or drop on empty space for a new connected state"],
+  ],
+};
+
+const SYNTAX: Record<DiagramKind, [string, string][]> = {
+  class: [
+    ["class Order {\n  +int id\n  +total() float\n}", "A class with an attribute and a method"],
+    ["<<interface>> Payable", "Interface (also abstract, enumeration)"],
+    ["Animal <|-- Duck", "Inheritance: Duck extends Animal"],
+    ["Duck ..|> Swimmer", "Realization: Duck implements Swimmer"],
+    ["Car *-- Wheel", "Composition (Car owns Wheel)"],
+    ["Team o-- Player", "Aggregation"],
+    ["Order --> Customer", "Association"],
+    ["Order ..> Logger", "Dependency"],
+    ['Customer "1" --> "*" Order : places', "Multiplicities and a label"],
+    ['note for Order "Text"', "A note attached to a class"],
+  ],
+  sequence: [
+    ["participant A as Alice\nactor U as User", "Participants in this order, with display names"],
+    ["Alice->>Bob: Hello", "Synchronous message (solid, arrowhead)"],
+    ["Bob-->>Alice: Hi", "Reply (dotted)"],
+    ["Alice-)Bob: Event", "Asynchronous message (open arrow); -x for a lost message"],
+    ["Alice->>+Bob: Call\nBob-->>-Alice: Done", "Activate Bob with the call, deactivate with the reply"],
+    ["Note right of Bob: Text\nNote over Alice,Bob: Text", "Notes"],
+    ["loop Every minute\n  Alice->>Bob: Ping\nend", "Loop frame (also opt, break, critical)"],
+    ["alt Paid\n  A->>B: Ship\nelse Not paid\n  A->>B: Remind\nend", "Alternatives (par … and … end for parallel)"],
+    ["autonumber", "Number the messages"],
+  ],
+  state: [
+    ["[*] --> Idle", "Initial state"],
+    ["Idle --> Busy : start", "Transition with a label (event [guard] / action)"],
+    ["Busy --> [*]", "Final state"],
+    ['state "Waiting for payment" as Waiting', "A display name for an id"],
+    ["Busy : entry / start timer", "A description line in the state"],
+    ["state Check <<choice>>", "Choice (also <<fork>>, <<join>>)"],
+    ["state Active {\n  [*] --> Running\n}", "Composite state with its own initial state"],
+    ["note right of Busy : Text", "A note next to a state"],
+  ],
+};
+
+const ABOUT: Record<DiagramKind, { name: string; url: string }> = {
+  class: { name: "Mermaid class diagram", url: "https://mermaid.js.org/syntax/classDiagram.html" },
+  sequence: { name: "Mermaid sequence diagram", url: "https://mermaid.js.org/syntax/sequenceDiagram.html" },
+  state: { name: "Mermaid state diagram", url: "https://mermaid.js.org/syntax/stateDiagram.html" },
+};
 
 function Keys({ shortcut }: { shortcut: Shortcut }) {
   return (
@@ -62,13 +109,15 @@ function Keys({ shortcut }: { shortcut: Shortcut }) {
 
 interface HelpDialogProps {
   open: boolean;
+  /** The current diagram type: gestures and syntax are shown for it. */
+  kind: DiagramKind;
   version: string;
   onClose: () => void;
   onCheckForUpdates: () => Promise<UpdateCheckResult>;
 }
 
 /** The “?” dialog: shortcuts, gestures, syntax, version and the repository. */
-export function HelpDialog({ open, version, onClose, onCheckForUpdates }: HelpDialogProps) {
+export function HelpDialog({ open, kind, version, onClose, onCheckForUpdates }: HelpDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<UpdateCheckResult | null>(null);
@@ -104,8 +153,9 @@ export function HelpDialog({ open, version, onClose, onCheckForUpdates }: HelpDi
 
         <section className="help-about" aria-label="About">
           <p>
-            <strong>UML Editor</strong> draws class diagrams from <a href="https://mermaid.js.org/syntax/classDiagram.html" target="_blank" rel="noopener noreferrer">Mermaid class diagram</a> text.
-            Everything runs in your browser and works offline; your diagram is saved on this device and never uploaded.
+            <strong>UML Editor</strong> draws class, sequence and state diagrams from Mermaid text. The first line picks the type: <code>classDiagram</code>,{" "}
+            <code>sequenceDiagram</code> or <code>stateDiagram-v2</code>. Everything runs in your browser and works offline; your diagrams are saved on this device
+            (switch between them under Diagrams) and never uploaded.
           </p>
           <dl className="facts">
             <dt>Version</dt>
@@ -173,7 +223,7 @@ export function HelpDialog({ open, version, onClose, onCheckForUpdates }: HelpDi
           <h3 id="help-mouse">Mouse and touch</h3>
           <table className="shortcuts">
             <tbody>
-              {GESTURES.map(([gesture, effect]) => (
+              {[...GESTURES[kind], ...COMMON_GESTURES].map(([gesture, effect]) => (
                 <tr key={gesture}>
                   <td className="keys">{gesture}</td>
                   <td>{effect}</td>
@@ -184,10 +234,15 @@ export function HelpDialog({ open, version, onClose, onCheckForUpdates }: HelpDi
         </section>
 
         <section aria-labelledby="help-syntax">
-          <h3 id="help-syntax">Text syntax</h3>
+          <h3 id="help-syntax">
+            Text syntax:{" "}
+            <a href={ABOUT[kind].url} target="_blank" rel="noopener noreferrer">
+              {ABOUT[kind].name}
+            </a>
+          </h3>
           <table className="syntax">
             <tbody>
-              {SYNTAX.map(([code, meaning]) => (
+              {SYNTAX[kind].map(([code, meaning]) => (
                 <tr key={code}>
                   <td>
                     <pre>{code}</pre>
@@ -197,10 +252,24 @@ export function HelpDialog({ open, version, onClose, onCheckForUpdates }: HelpDi
               ))}
             </tbody>
           </table>
-          <p className="hint">
-            Members: <code>+</code> public, <code>-</code> private, <code>#</code> protected, <code>~</code> package; a trailing <code>$</code> makes a member static,{" "}
-            <code>*</code> abstract. Lines starting with <code>%%</code> are comments.
-          </p>
+          {kind === "class" && (
+            <p className="hint">
+              Members: <code>+</code> public, <code>-</code> private, <code>#</code> protected, <code>~</code> package; a trailing <code>$</code> makes a member static,{" "}
+              <code>*</code> abstract. Lines starting with <code>%%</code> are comments.
+            </p>
+          )}
+          {kind === "sequence" && (
+            <p className="hint">
+              Participants appear in the order they are declared or first mentioned. <code>{"<br>"}</code> breaks a line. Boxes, links, <code>create</code> and{" "}
+              <code>destroy</code> are kept in the text but not drawn. Lines starting with <code>%%</code> are comments.
+            </p>
+          )}
+          {kind === "state" && (
+            <p className="hint">
+              <code>--</code> separates concurrent regions; they are drawn in one frame. Styles (<code>classDef</code>, <code>class</code>, <code>style</code>, <code>:::</code>) are kept
+              in the text but not drawn. Lines starting with <code>%%</code> are comments.
+            </p>
+          )}
         </section>
       </div>
     </dialog>

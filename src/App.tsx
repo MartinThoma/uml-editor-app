@@ -1,56 +1,88 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DiagramCanvas, type DiagramCanvasHandle, type InlineEdit } from "./canvas/DiagramCanvas";
-import type { Selection } from "./canvas/DiagramSvg";
+import type { DiagramCanvasHandle } from "./canvas/DiagramCanvas";
+import { NEW_DIAGRAM_TEXT } from "./common/samples";
+import { DIAGRAM_HEADERS, detectDiagramKind, type DiagramKind } from "./common/source";
 import { TextEditor, type TextEditorHandle } from "./editor/TextEditor";
 import { createFileStem, createPngBlob, createSvgExport, downloadBlob } from "./export/exportDiagram";
-import type { Point } from "./layout/layout";
+import { ClassPane } from "./panes/ClassPane";
+import { SequencePane } from "./panes/SequencePane";
+import type { PaneHandle, PaneProps } from "./panes/shared";
+import { StatePane } from "./panes/StatePane";
 import { startAutoUpdate, type AutoUpdateController, type UpdateCheckResult } from "./pwa/autoUpdate";
+import { parseSequenceDiagram } from "./sequence/parser";
+import type { SequenceDiagram } from "./sequence/model";
 import { useDocument } from "./state/document";
-import { loadUiSettings, loadViewport, saveUiSettings, saveViewport, type Viewport } from "./state/storage";
+import { loadUiSettings, loadViewport, saveUiSettings, saveViewport, type DiagramEntry, type Viewport } from "./state/storage";
+import type { StateDiagram } from "./statechart/model";
+import { parseStateDiagram } from "./statechart/parser";
 import { HelpDialog } from "./ui/HelpDialog";
 import {
   AppMark,
   IconChevronDown,
-  IconClass,
+  IconDiagrams,
   IconDownload,
   IconFile,
   IconFit,
   IconFolder,
   IconInstall,
-  IconLayout,
-  IconNote,
+  IconPencil,
   IconRedo,
+  IconTrash,
   IconUndo,
   IconZoomIn,
   IconZoomOut,
 } from "./ui/icons";
-import { ClassInspector, NoteInspector, RelationInspector } from "./ui/Inspector";
 import { checkTextFieldFocused, findShortcut, formatKey } from "./ui/shortcuts";
 import { useDismiss } from "./ui/useDismiss";
-import { computeAutoLayout, renamePositionKeys } from "./layout/layout";
-import {
-  addClass,
-  addMember,
-  addNote,
-  addRelation,
-  checkValidClassName,
-  createUniqueClassName,
-  deleteClass,
-  deleteNote,
-  deleteRelation,
-  findClass,
-  getMemberSource,
-  renameClass,
-  setClassKind,
-  setRelationType,
-  swapRelationEnds,
-  updateMember,
-  updateNote,
-  updateRelation,
-} from "./uml/edits";
+import type { Diagram } from "./uml/model";
 import { parseDiagram } from "./uml/parser";
 
 const VERSION = __APP_VERSION__;
+
+/** The text parsed as the diagram type its header names. */
+type ParsedDiagram = { kind: "class"; diagram: Diagram } | { kind: "sequence"; diagram: SequenceDiagram } | { kind: "state"; diagram: StateDiagram };
+
+function parseAnyDiagram(text: string): ParsedDiagram {
+  const kind = detectDiagramKind(text);
+  if (kind === "sequence") return { kind, diagram: parseSequenceDiagram(text) };
+  if (kind === "state") return { kind, diagram: parseStateDiagram(text) };
+  return { kind, diagram: parseDiagram(text) };
+}
+
+const KIND_NAMES: Record<DiagramKind, string> = { class: "class diagram", sequence: "sequence diagram", state: "state diagram" };
+
+function checkDiagramEmpty(parsed: ParsedDiagram): boolean {
+  if (parsed.kind === "class") return parsed.diagram.classes.length === 0 && parsed.diagram.notes.length === 0;
+  if (parsed.kind === "sequence") return parsed.diagram.participants.length === 0;
+  return parsed.diagram.states.length === 0;
+}
+
+function formatCount(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+/** The status bar summary when there are no problems. */
+function createSummary(parsed: ParsedDiagram): string {
+  if (parsed.kind === "class") return `${formatCount(parsed.diagram.classes.length, "class", "classes")} · ${formatCount(parsed.diagram.relations.length, "relation")}`;
+  if (parsed.kind === "sequence") return `${formatCount(parsed.diagram.participants.length, "participant")} · ${formatCount(parsed.diagram.messages.length, "message")}`;
+  const states = parsed.diagram.states.filter((s) => s.kind !== "start" && s.kind !== "end");
+  return `${formatCount(states.length, "state")} · ${formatCount(parsed.diagram.transitions.length, "transition")}`;
+}
+
+/** File name stem and SVG title for downloads; a name the user chose is the file name. */
+function getDownloadNames(parsed: ParsedDiagram, entry: DiagramEntry | undefined): { stem: string; title: string } {
+  if (entry?.renamed) {
+    const stem = entry.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (stem) return { stem, title: `UML ${KIND_NAMES[parsed.kind]}: ${entry.name}` };
+  }
+  if (parsed.kind === "class") return { stem: createFileStem(parsed.diagram.classes[0]?.name), title: "UML class diagram" };
+  if (parsed.kind === "sequence") {
+    const title = parsed.diagram.title;
+    return { stem: createFileStem(title ?? undefined, "sequence-diagram"), title: title ? `UML sequence diagram: ${title}` : "UML sequence diagram" };
+  }
+  const first = parsed.diagram.states.find((s) => s.kind !== "start" && s.kind !== "end");
+  return { stem: createFileStem(first?.name, "state-diagram"), title: "UML state diagram" };
+}
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -67,6 +99,140 @@ function useNarrowScreen(): boolean {
     return () => list.removeEventListener("change", onChange);
   }, []);
   return narrow;
+}
+
+function NewMenu({ onPick, onClose }: { onPick: (kind: DiagramKind) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(ref, onClose, "[data-new-toggle]");
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, []);
+  return (
+    <div ref={ref} className="menu" role="menu" aria-label="New diagram">
+      {(["class", "sequence", "state"] as const).map((kind) => (
+        <button key={kind} type="button" role="menuitem" onClick={() => onPick(kind)}>
+          <span>{KIND_NAMES[kind][0].toUpperCase() + KIND_NAMES[kind].slice(1)}</span>
+          <span className="menu-hint">{DIAGRAM_HEADERS[kind]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** "just now", "5 min ago", "3 h ago", otherwise the date. */
+function formatAge(time: number, now = Date.now()): string {
+  if (!time) return "";
+  const minutes = Math.floor((now - time) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  return new Date(time).toLocaleDateString();
+}
+
+function RenameField({ name, onDone, onDraft }: { name: string; onDone: (name: string | null) => void; onDraft: (name: string) => void }) {
+  const [value, setValue] = useState(name);
+  const doneRef = useRef(false);
+  const finish = (result: string | null): void => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    onDone(result);
+  };
+  return (
+    <input
+      className="field diagram-rename"
+      aria-label="Diagram name"
+      value={value}
+      autoFocus
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => {
+        setValue(e.target.value);
+        onDraft(e.target.value);
+      }}
+      onBlur={() => finish(value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") finish(value);
+        if (e.key === "Escape") {
+          // Cancel the rename only; the list stays open.
+          e.stopPropagation();
+          e.nativeEvent.stopImmediatePropagation();
+          finish(null);
+        }
+      }}
+    />
+  );
+}
+
+function DiagramsMenu({
+  entries,
+  activeId,
+  onOpen,
+  onRename,
+  onDelete,
+  onClose,
+}: {
+  entries: DiagramEntry[];
+  activeId: string;
+  onOpen: (id: string) => void;
+  onRename: (id: string, name: string) => void;
+  onDelete: (entry: DiagramEntry) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  /** A name being typed. A click outside closes the list before the field can blur, so closing saves it. */
+  const draftRef = useRef<{ id: string; name: string; original: string } | null>(null);
+  useDismiss(ref, onClose, "[data-diagrams-toggle]");
+  useEffect(
+    () => () => {
+      const draft = draftRef.current;
+      draftRef.current = null;
+      if (draft && draft.name !== draft.original) onRename(draft.id, draft.name);
+    },
+    // Only on closing: onRename is the document's stable rename.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>(".diagram-open[aria-current]")?.focus();
+  }, []);
+  return (
+    <div ref={ref} className="menu diagrams-menu" role="dialog" aria-label="Saved diagrams">
+      <ul className="diagram-list">
+        {entries.map((entry) => {
+          const active = entry.id === activeId;
+          const meta = [KIND_NAMES[entry.kind][0].toUpperCase() + KIND_NAMES[entry.kind].slice(1), formatAge(entry.updatedAt)].filter(Boolean).join(" · ");
+          return (
+            <li key={entry.id} className={`diagram-row${active ? " is-active" : ""}`}>
+              {editing === entry.id ? (
+                <RenameField
+                  name={entry.name}
+                  onDraft={(name) => (draftRef.current = { id: entry.id, name, original: entry.name })}
+                  onDone={(name) => {
+                    draftRef.current = null;
+                    setEditing(null);
+                    if (name !== null && name !== entry.name) onRename(entry.id, name);
+                    requestAnimationFrame(() => ref.current?.querySelector<HTMLButtonElement>(`[data-rename="${entry.id}"]`)?.focus());
+                  }}
+                />
+              ) : (
+                <button type="button" className="diagram-open" aria-current={active ? "true" : undefined} onClick={() => onOpen(entry.id)}>
+                  <span className="diagram-name">{entry.name}</span>
+                  <span className="diagram-meta">{meta}</span>
+                </button>
+              )}
+              <button type="button" className="icon-btn" data-rename={entry.id} aria-label={`Rename ${entry.name}`} title="Rename" onClick={() => setEditing(entry.id)}>
+                <IconPencil />
+              </button>
+              <button type="button" className="icon-btn" aria-label={`Delete ${entry.name}`} title="Delete" onClick={() => onDelete(entry)}>
+                <IconTrash />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="menu-note">Saved in this browser only. Download a diagram to keep or share it.</p>
+    </div>
+  );
 }
 
 function DownloadMenu({ onPick, onClose }: { onPick: (kind: "svg" | "png" | "mmd") => void; onClose: () => void }) {
@@ -100,26 +266,39 @@ function DownloadMenu({ onPick, onClose }: { onPick: (kind: "svg" | "png" | "mmd
   );
 }
 
+const SAVE_FAILED_MESSAGE = "Your diagrams could not be saved: this browser's storage is full or turned off. Download them to keep them.";
+
 export function App() {
-  const doc = useDocument();
-  const { text, diagram, boxes, positions } = doc;
+  const [toast, setToast] = useState<string | null>(null);
+  const doc = useDocument({ onSaveFailed: () => setToast(SAVE_FAILED_MESSAGE), emptyText: NEW_DIAGRAM_TEXT.class });
+  const { text } = doc;
+  const activeEntry = doc.entries.find((e) => e.id === doc.id);
+  const parsed = useMemo(() => parseAnyDiagram(text), [text]);
+  const { kind } = parsed;
   const narrow = useNarrowScreen();
   const [pane, setPane] = useState<"text" | "diagram">("diagram");
-  const [selection, setSelection] = useState<Selection | null>(null);
-  const [inlineEdit, setInlineEdit] = useState<InlineEdit | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
+  const [diagramsOpen, setDiagramsOpen] = useState(false);
   const [editorWidth, setEditorWidth] = useState(() => loadUiSettings().editorWidth);
   const [updateReady, setUpdateReady] = useState(false);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
-  const initialViewport = useMemo(() => loadViewport(), []);
+  // Each diagram keeps its viewport while the page is open; the one opened at start gets the saved one.
+  // A diagram without a viewport is fitted into view.
+  const viewportsRef = useRef<Map<string, Viewport> | null>(null);
+  if (viewportsRef.current === null) {
+    viewportsRef.current = new Map();
+    const saved = loadViewport();
+    if (saved) viewportsRef.current.set(doc.id, saved);
+  }
+  const docIdRef = useRef(doc.id);
+  docIdRef.current = doc.id;
   const canvasRef = useRef<DiagramCanvasHandle>(null);
+  const paneRef = useRef<PaneHandle>(null);
   const editorRef = useRef<TextEditorHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const updaterRef = useRef<AutoUpdateController | null>(null);
-  const textRef = useRef(text);
-  textRef.current = text;
 
   /* -------------------------------------------------------------- */
   /* Feedback                                                        */
@@ -132,136 +311,6 @@ export function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Drop a selection whose target no longer exists (deleted in the text, undone, ...).
-  useEffect(() => {
-    if (!selection) return;
-    const exists =
-      selection.type === "class"
-        ? diagram.classes.some((c) => c.name === selection.id)
-        : selection.type === "note"
-          ? diagram.notes.some((n) => n.id === selection.id)
-          : diagram.relations.some((r) => r.id === selection.id);
-    if (!exists) setSelection(null);
-  }, [diagram, selection]);
-
-  /* -------------------------------------------------------------- */
-  /* Edits (each produces new text from the current parse)           */
-  /* -------------------------------------------------------------- */
-
-  /** Apply a text edit computed from the latest text and its parse; returns the parse of the new text. */
-  const edit = useCallback(
-    (change: (text: string, d: ReturnType<typeof parseDiagram>) => string, positionsOverride?: typeof positions) => {
-      const current = textRef.current;
-      const next = change(current, parseDiagram(current));
-      if (next !== current || positionsOverride) doc.commit(next, positionsOverride);
-      textRef.current = next;
-      return parseDiagram(next);
-    },
-    [doc],
-  );
-
-  const addClassAt = useCallback(
-    (at: Point | null) => {
-      const name = createUniqueClassName(diagram);
-      const center = at ?? canvasRef.current?.getVisibleCenter() ?? { x: 0, y: 0 };
-      const pos = { x: Math.round(center.x - 60), y: Math.round(center.y - 30) };
-      edit((t, d) => addClass(t, d, name), { ...positions, [name]: pos });
-      setSelection({ type: "class", id: name });
-      setInlineEdit({ kind: "title", id: name });
-      if (narrow) setPane("diagram");
-    },
-    [diagram, edit, positions, narrow],
-  );
-
-  const renameSelected = useCallback(
-    (oldName: string, newName: string): boolean => {
-      const name = newName.trim();
-      if (name === oldName) return true;
-      if (!checkValidClassName(name)) {
-        showToast("A class name cannot be empty or contain ` { } or \".");
-        return false;
-      }
-      if (diagram.classes.some((c) => c.name === name)) {
-        showToast(`There is already a class named ${name}.`);
-        return false;
-      }
-      const nextPositions = renamePositionKeys(positions, oldName, name);
-      edit((t, d) => renameClass(t, findClass(d, oldName)!, name), nextPositions);
-      setSelection({ type: "class", id: name });
-      return true;
-    },
-    [diagram, positions, edit, showToast],
-  );
-
-  const deleteSelection = useCallback(() => {
-    if (!selection) return;
-    if (selection.type === "class") edit((t, d) => deleteClass(t, d, findClass(d, selection.id)!));
-    else if (selection.type === "relation") edit((t, d) => deleteRelation(t, d.relations.find((r) => r.id === selection.id)!));
-    else edit((t, d) => deleteNote(t, d.notes.find((n) => n.id === selection.id)!));
-    setSelection(null);
-    canvasRef.current?.focus();
-  }, [selection, edit]);
-
-  const connect = useCallback(
-    (from: string, to: string | null, at: Point) => {
-      if (to) {
-        const next = edit((t, d) => addRelation(t, d, from, to));
-        const rel = next.relations.filter((r) => r.from === from && r.to === to).pop();
-        if (rel) setSelection({ type: "relation", id: rel.id });
-        return;
-      }
-      const name = createUniqueClassName(diagram);
-      const pos = { x: Math.round(at.x - 60), y: Math.round(at.y - 20) };
-      edit((t, d) => {
-        const withClass = addClass(t, d, name);
-        return addRelation(withClass, parseDiagram(withClass), from, name);
-      }, { ...positions, [name]: pos });
-      setSelection({ type: "class", id: name });
-      setInlineEdit({ kind: "title", id: name });
-    },
-    [diagram, positions, edit],
-  );
-
-  const commitInline = useCallback(
-    (target: InlineEdit, value: string) => {
-      setInlineEdit(null);
-      if (target.kind === "title") renameSelected(target.id, value);
-      else if (target.kind === "member") edit((t, d) => updateMember(t, findClass(d, target.id)!.members[target.index], value));
-      else if (target.kind === "new-member") {
-        const line = value.trim();
-        if (line) edit((t, d) => addMember(t, d, findClass(d, target.id)!, target.memberKind === "method" && !line.includes("(") ? `${line}()` : line));
-      } else if (target.kind === "note") edit((t, d) => updateNote(t, d.notes.find((n) => n.id === target.id)!, value));
-      requestAnimationFrame(() => canvasRef.current?.focus());
-    },
-    [edit, renameSelected],
-  );
-
-  const getInlineValue = useCallback(
-    (target: InlineEdit): string => {
-      if (target.kind === "title") return target.id;
-      if (target.kind === "new-member") return "";
-      if (target.kind === "note") return diagram.notes.find((n) => n.id === target.id)?.text ?? "";
-      const member = findClass(diagram, target.id)?.members[target.index];
-      return member ? getMemberSource(text, member) : "";
-    },
-    [diagram, text],
-  );
-
-  const arrangeAll = useCallback(() => {
-    doc.commitPositions(computeAutoLayout(diagram, boxes));
-    requestAnimationFrame(() => canvasRef.current?.fit());
-  }, [doc, diagram, boxes]);
-
-  const moveSelectionBy = useCallback(
-    (dx: number, dy: number) => {
-      if (!selection || selection.type === "relation" || !positions[selection.id]) return;
-      const p = positions[selection.id];
-      doc.commitPositions({ ...positions, [selection.id]: { x: p.x + dx, y: p.y + dy } });
-      canvasRef.current?.reveal(selection.id);
-    },
-    [selection, positions, doc],
-  );
-
   const showInText = useCallback(
     (from: number, to: number) => {
       if (narrow) setPane("text");
@@ -270,52 +319,74 @@ export function App() {
     [narrow],
   );
 
+  const showDiagram = useCallback(() => {
+    if (narrow) setPane("diagram");
+  }, [narrow]);
+
   /* -------------------------------------------------------------- */
   /* Files                                                           */
   /* -------------------------------------------------------------- */
 
   const download = useCallback(
-    async (kind: "svg" | "png" | "mmd") => {
+    async (format: "svg" | "png" | "mmd") => {
       setDownloadOpen(false);
-      const stem = createFileStem(diagram.classes[0]?.name);
-      if (kind === "mmd") {
+      const { stem, title } = getDownloadNames(parsed, activeEntry);
+      if (format === "mmd") {
         downloadBlob(new Blob([text], { type: "text/plain;charset=utf-8" }), `${stem}.mmd`);
         return;
       }
       const group = document.querySelector<SVGGElement>(".diagram-canvas [data-diagram]");
-      if (!group || boxes.size === 0) {
-        showToast("There is nothing to download yet: add a class first.");
+      if (!group || checkDiagramEmpty(parsed)) {
+        showToast(`There is nothing to download yet: the ${KIND_NAMES[parsed.kind]} is empty.`);
         return;
       }
       try {
-        const svg = await createSvgExport(group);
-        if (kind === "svg") downloadBlob(new Blob([svg.markup], { type: "image/svg+xml" }), `${stem}.svg`);
+        const svg = await createSvgExport(group, title);
+        if (format === "svg") downloadBlob(new Blob([svg.markup], { type: "image/svg+xml" }), `${stem}.svg`);
         else downloadBlob(await createPngBlob(svg, 2), `${stem}.png`);
       } catch (error) {
         showToast(`The download failed: ${(error as Error).message}`);
       }
     },
-    [diagram, text, boxes, showToast],
+    [parsed, activeEntry, text, showToast],
   );
 
   const openFile = useCallback(
     async (file: File) => {
       const content = await file.text();
-      const parsed = parseDiagram(content);
-      if (!parsed.classes.length && !confirm(`${file.name} contains no classes. Open it anyway?`)) return;
-      doc.commit(content, {});
-      setSelection(null);
-      requestAnimationFrame(() => canvasRef.current?.fit());
-      showToast(`Opened ${file.name}. Undo brings back the previous diagram.`);
+      const opened = parseAnyDiagram(content);
+      if (checkDiagramEmpty(opened) && !confirm(`${file.name} contains no ${KIND_NAMES[opened.kind]}. Open it anyway?`)) return;
+      doc.create(content, file.name.replace(/\.[^.]+$/, ""));
+      showToast(`Opened ${file.name} as a new diagram. The previous one is under Diagrams.`);
     },
     [doc, showToast],
   );
 
-  const startNewDiagram = useCallback(() => {
-    if (!confirm("Start a new, empty diagram? The current one is replaced; Undo brings it back.")) return;
-    doc.commit("classDiagram\n", {});
-    setSelection(null);
-  }, [doc]);
+  const startNewDiagram = useCallback(
+    (newKind: DiagramKind) => {
+      setNewOpen(false);
+      doc.create(NEW_DIAGRAM_TEXT[newKind]);
+      showToast(`Started a new ${KIND_NAMES[newKind]}. The previous one is under Diagrams.`);
+    },
+    [doc, showToast],
+  );
+
+  const openDiagram = useCallback(
+    (id: string) => {
+      setDiagramsOpen(false);
+      if (!doc.switchTo(id)) showToast("That diagram is no longer saved; it was probably deleted in another tab.");
+    },
+    [doc, showToast],
+  );
+
+  const deleteDiagram = useCallback(
+    (entry: DiagramEntry) => {
+      if (!confirm(`Delete "${entry.name}"? This cannot be undone.`)) return;
+      viewportsRef.current!.delete(entry.id);
+      doc.remove(entry.id);
+    },
+    [doc],
+  );
 
   /* -------------------------------------------------------------- */
   /* Keyboard                                                        */
@@ -337,6 +408,7 @@ export function App() {
         event.preventDefault();
         action();
       };
+      const pane = paneRef.current;
       switch (shortcut.id) {
         case "undo":
           // Inside inspector fields, keep the browser's own field undo.
@@ -352,26 +424,21 @@ export function App() {
         case "export-svg":
           return run(() => void download("svg"));
         case "add-class":
-          return run(() => addClassAt(null));
+          return run(() => pane?.addShape());
         case "edit":
-          if (!selection) return;
-          return run(() => {
-            if (selection.type === "class") setInlineEdit({ kind: "title", id: selection.id });
-            else if (selection.type === "note") setInlineEdit({ kind: "note", id: selection.id });
-            else document.querySelector<HTMLSelectElement>(".inspector select")?.focus();
-          });
+          if (pane?.editSelection()) event.preventDefault();
+          return;
         case "delete":
-          if (!selection) return;
-          return run(deleteSelection);
+          if (pane?.deleteSelection()) event.preventDefault();
+          return;
         case "move": {
-          if (!selection || selection.type === "relation") return;
           const step = event.shiftKey ? 40 : 8;
           const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
-          if (!delta) return;
-          return run(() => moveSelectionBy(delta[0], delta[1]));
+          if (delta && pane?.moveSelection(delta[0], delta[1])) event.preventDefault();
+          return;
         }
         case "auto-layout":
-          return run(arrangeAll);
+          return run(() => pane?.arrange());
         case "fit":
           return run(() => canvasRef.current?.fit());
         case "zoom-in":
@@ -379,11 +446,8 @@ export function App() {
         case "zoom-out":
           return run(() => canvasRef.current?.zoomBy(1 / 1.2));
         case "escape":
-          if (helpOpen || downloadOpen) return;
-          return run(() => {
-            setInlineEdit(null);
-            setSelection(null);
-          });
+          if (helpOpen || downloadOpen || newOpen || diagramsOpen) return;
+          return run(() => pane?.clearSelection());
         case "focus-text":
           return run(() => {
             if (narrow) setPane("text");
@@ -400,7 +464,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [doc, selection, download, addClassAt, deleteSelection, moveSelectionBy, arrangeAll, helpOpen, downloadOpen, narrow]);
+  }, [doc, download, helpOpen, downloadOpen, newOpen, diagramsOpen, narrow]);
 
   /* -------------------------------------------------------------- */
   /* Updates and installation                                        */
@@ -439,6 +503,7 @@ export function App() {
 
   const viewportTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onViewportChange = useCallback((v: Viewport) => {
+    viewportsRef.current!.set(docIdRef.current, v);
     if (viewportTimer.current) clearTimeout(viewportTimer.current);
     viewportTimer.current = setTimeout(() => saveViewport(v), 300);
   }, []);
@@ -463,12 +528,20 @@ export function App() {
   /* Render                                                          */
   /* -------------------------------------------------------------- */
 
-  const errors = diagram.diagnostics.filter((d) => d.severity === "error");
-  const warnings = diagram.diagnostics.filter((d) => d.severity === "warning");
+  const { diagnostics } = parsed.diagram;
+  const errors = diagnostics.filter((d) => d.severity === "error");
+  const warnings = diagnostics.filter((d) => d.severity === "warning");
   const firstProblem = errors[0] ?? warnings[0];
-  const selectedClass = selection?.type === "class" ? findClass(diagram, selection.id) : undefined;
-  const selectedRelation = selection?.type === "relation" ? diagram.relations.find((r) => r.id === selection.id) : undefined;
-  const selectedNote = selection?.type === "note" ? diagram.notes.find((n) => n.id === selection.id) : undefined;
+  const paneProps: PaneProps = {
+    doc,
+    narrow,
+    viewport: viewportsRef.current.get(doc.id) ?? null,
+    canvasRef,
+    onViewportChange,
+    showToast,
+    showInText,
+    showDiagram,
+  };
   const getLineNumber = (offset: number): number => text.slice(0, offset).split("\n").length;
 
   return (
@@ -479,9 +552,37 @@ export function App() {
           <span className="brand-name">UML Editor</span>
         </div>
         <nav className="toolbar" aria-label="File and history">
-          <button type="button" className="btn ghost" onClick={startNewDiagram} title="New diagram">
-            <IconFile /> <span className="label">New</span>
-          </button>
+          <div className="menu-anchor">
+            <button
+              type="button"
+              className="btn ghost diagrams-toggle"
+              data-diagrams-toggle=""
+              aria-haspopup="dialog"
+              aria-expanded={diagramsOpen}
+              aria-label={`Diagrams: ${activeEntry?.name ?? ""}`}
+              onClick={() => setDiagramsOpen((o) => !o)}
+              title="Saved diagrams: switch, rename or delete"
+            >
+              <IconDiagrams /> <span className="label diagrams-current">{activeEntry?.name}</span> <IconChevronDown />
+            </button>
+            {diagramsOpen && (
+              <DiagramsMenu entries={doc.entries} activeId={doc.id} onOpen={openDiagram} onRename={doc.rename} onDelete={deleteDiagram} onClose={() => setDiagramsOpen(false)} />
+            )}
+          </div>
+          <div className="menu-anchor">
+            <button
+              type="button"
+              className="btn ghost"
+              data-new-toggle=""
+              aria-haspopup="menu"
+              aria-expanded={newOpen}
+              onClick={() => setNewOpen((o) => !o)}
+              title="New diagram"
+            >
+              <IconFile /> <span className="label">New</span> <IconChevronDown />
+            </button>
+            {newOpen && <NewMenu onPick={startNewDiagram} onClose={() => setNewOpen(false)} />}
+          </div>
           <button type="button" className="btn ghost" onClick={() => fileInputRef.current?.click()} title={`Open a file (${formatKey("Mod")}+O)`}>
             <IconFolder /> <span className="label">Open</span>
           </button>
@@ -508,7 +609,7 @@ export function App() {
         </nav>
         <div className="topbar-end">
           {updateReady && (
-            <button type="button" className="btn primary" onClick={() => updaterRef.current?.applyUpdate()} title="A newer version is ready. Your diagram is saved.">
+            <button type="button" className="btn primary" onClick={() => updaterRef.current?.applyUpdate()} title="A newer version is ready. Your diagrams are saved.">
               Update and reload
             </button>
           )}
@@ -543,7 +644,7 @@ export function App() {
 
       <main className="workspace" style={narrow ? undefined : { gridTemplateColumns: `${(editorWidth * 100).toFixed(2)}% 6px 1fr` }}>
         <section className={`pane pane-text${narrow && pane !== "text" ? " is-hidden" : ""}`} aria-label="Text">
-          <TextEditor ref={editorRef} value={text} diagnostics={diagram.diagnostics} onChange={doc.setTextFromEditor} />
+          <TextEditor key={doc.id} ref={editorRef} value={text} diagnostics={diagnostics} onChange={doc.setTextFromEditor} />
           <footer className="statusbar">
             {firstProblem ? (
               <button type="button" className={`status-problem ${firstProblem.severity}`} onClick={() => showInText(firstProblem.from, firstProblem.to)}>
@@ -551,55 +652,16 @@ export function App() {
                 {firstProblem.message}
               </button>
             ) : (
-              <span className="status-ok">
-                {diagram.classes.length} class{diagram.classes.length === 1 ? "" : "es"} · {diagram.relations.length} relation{diagram.relations.length === 1 ? "" : "s"}
-              </span>
+              <span className="status-ok">{createSummary(parsed)}</span>
             )}
             <span className="status-format">Mermaid</span>
           </footer>
         </section>
         {!narrow && <div className="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the text pane" onPointerDown={startResize} />}
         <section className={`pane pane-diagram${narrow && pane !== "diagram" ? " is-hidden" : ""}`} aria-label="Diagram">
-          <DiagramCanvas
-            ref={canvasRef}
-            diagram={diagram}
-            boxes={boxes}
-            positions={positions}
-            selection={selection}
-            viewport={initialViewport}
-            inlineEdit={inlineEdit}
-            onViewportChange={onViewportChange}
-            onSelect={setSelection}
-            onMove={(id, pos) => doc.commitPositions({ ...positions, [id]: pos })}
-            onAddClassAt={addClassAt}
-            onConnect={connect}
-            onInlineEditChange={setInlineEdit}
-            onInlineCommit={commitInline}
-            getInlineValue={getInlineValue}
-          />
-          <div className="canvas-tools" role="toolbar" aria-label="Diagram tools">
-            <button type="button" className="btn" onClick={() => addClassAt(null)} title="Add a class (N)">
-              <IconClass /> <span className="label">Class</span>
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                const target = selectedClass?.name ?? null;
-                const created = edit((t, d) => addNote(t, d, "Note", target)).notes.at(-1);
-                if (created) {
-                  setSelection({ type: "note", id: created.id });
-                  setInlineEdit({ kind: "note", id: created.id });
-                }
-              }}
-              title={selectedClass ? `Add a note for ${selectedClass.name}` : "Add a note"}
-            >
-              <IconNote /> <span className="label">Note</span>
-            </button>
-            <button type="button" className="btn" onClick={arrangeAll} title="Arrange everything automatically (L)">
-              <IconLayout /> <span className="label">Arrange</span>
-            </button>
-          </div>
+          {parsed.kind === "class" && <ClassPane key={`${doc.id}:class`} ref={paneRef} {...paneProps} diagram={parsed.diagram} />}
+          {parsed.kind === "sequence" && <SequencePane key={`${doc.id}:sequence`} ref={paneRef} {...paneProps} diagram={parsed.diagram} />}
+          {parsed.kind === "state" && <StatePane key={`${doc.id}:state`} ref={paneRef} {...paneProps} diagram={parsed.diagram} />}
           <div className="zoom-tools" role="toolbar" aria-label="Zoom">
             <button type="button" className="icon-btn" aria-label="Zoom out" title="Zoom out (-)" onClick={() => canvasRef.current?.zoomBy(1 / 1.2)}>
               <IconZoomOut />
@@ -611,69 +673,6 @@ export function App() {
               <IconFit />
             </button>
           </div>
-          {selectedClass && (
-            <ClassInspector
-              key={selectedClass.name}
-              cls={selectedClass}
-              allClasses={diagram.classes.map((c) => c.name)}
-              relations={diagram.relations}
-              getMemberSource={(m) => getMemberSource(text, m)}
-              onRename={(name) => renameSelected(selectedClass.name, name)}
-              onSetKind={(kind) => edit((t, d) => setClassKind(t, d, findClass(d, selectedClass.name)!, kind))}
-              onUpdateMember={(member, value) => {
-                const index = selectedClass.members.indexOf(member);
-                edit((t, d) => updateMember(t, findClass(d, selectedClass.name)!.members[index], value));
-              }}
-              onAddMember={(value) => edit((t, d) => addMember(t, d, findClass(d, selectedClass.name)!, value))}
-              onAddRelation={(to, type) => {
-                const name = to.trim();
-                if (!checkValidClassName(name)) {
-                  showToast("Enter a class name without ` { } or \".");
-                  return;
-                }
-                edit((t, d) => addRelation(t, d, selectedClass.name, name, type));
-              }}
-              onSelectRelation={(id) => setSelection({ type: "relation", id })}
-              onAddNote={() => {
-                const created = edit((t, d) => addNote(t, d, "Note", selectedClass.name)).notes.at(-1);
-                if (created) {
-                  setSelection({ type: "note", id: created.id });
-                  setInlineEdit({ kind: "note", id: created.id });
-                }
-              }}
-              onShowInText={() => {
-                const span = selectedClass.declSpan ?? selectedClass.refs[0]?.span;
-                if (span) showInText(span.from, span.to);
-              }}
-              onDelete={deleteSelection}
-              onClose={() => setSelection(null)}
-            />
-          )}
-          {selectedRelation && (
-            <RelationInspector
-              key={selectedRelation.id}
-              relation={selectedRelation}
-              onSetType={(type) => edit((t, d) => setRelationType(t, d.relations.find((r) => r.id === selectedRelation.id)!, type))}
-              onUpdate={(patch) => edit((t, d) => updateRelation(t, d.relations.find((r) => r.id === selectedRelation.id)!, patch))}
-              onSwap={() => {
-                edit((t, d) => swapRelationEnds(t, d.relations.find((r) => r.id === selectedRelation.id)!));
-              }}
-              onSelectClass={(name) => setSelection({ type: "class", id: name })}
-              onShowInText={() => showInText(selectedRelation.span.from, selectedRelation.span.to)}
-              onDelete={deleteSelection}
-              onClose={() => setSelection(null)}
-            />
-          )}
-          {selectedNote && (
-            <NoteInspector
-              key={selectedNote.id}
-              note={selectedNote}
-              onUpdate={(value) => edit((t, d) => updateNote(t, d.notes.find((n) => n.id === selectedNote.id)!, value))}
-              onShowInText={() => showInText(selectedNote.span.from, selectedNote.span.to)}
-              onDelete={deleteSelection}
-              onClose={() => setSelection(null)}
-            />
-          )}
         </section>
       </main>
 
@@ -688,7 +687,7 @@ export function App() {
           if (file) void openFile(file);
         }}
       />
-      <HelpDialog open={helpOpen} version={VERSION} onClose={() => setHelpOpen(false)} onCheckForUpdates={checkForUpdates} />
+      <HelpDialog open={helpOpen} kind={kind} version={VERSION} onClose={() => setHelpOpen(false)} onCheckForUpdates={checkForUpdates} />
       <div className="toast-region" role="status" aria-live="polite">
         {toast && <div className="toast">{toast}</div>}
       </div>

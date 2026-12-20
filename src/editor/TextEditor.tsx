@@ -5,7 +5,7 @@ import { Annotation, EditorSelection, EditorState } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { Diagnostic } from "../uml/model";
-import { mermaidClassLanguage, mermaidHighlightStyle } from "./mermaidLanguage";
+import { mermaidLanguage, mermaidHighlightStyle } from "./mermaidLanguage";
 
 /** Marks changes that came from outside (canvas edits, undo), so they are not reported back. */
 const External = Annotation.define<boolean>();
@@ -68,11 +68,11 @@ export const TextEditor = forwardRef<TextEditorHandle, TextEditorProps>(function
           bracketMatching(),
           highlightActiveLine(),
           lintGutter(),
-          mermaidClassLanguage,
+          mermaidLanguage,
           mermaidHighlightStyle,
           editorTheme,
           EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ "aria-label": "Diagram text (Mermaid class diagram)", spellcheck: "false", autocapitalize: "off", autocorrect: "off" }),
+          EditorView.contentAttributes.of({ "aria-label": "Diagram text (Mermaid)", spellcheck: "false", autocapitalize: "off", autocorrect: "off" }),
           keymap.of([...defaultKeymap, indentWithTab]),
           EditorView.updateListener.of((update) => {
             if (!update.docChanged) return;

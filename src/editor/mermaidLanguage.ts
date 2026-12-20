@@ -1,43 +1,96 @@
-/** Syntax highlighting for Mermaid class diagrams (a small stream tokenizer). */
-import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
+/**
+ * Syntax highlighting for Mermaid class, sequence and state diagrams (a small
+ * stream tokenizer). The header line picks the keyword set.
+ */
+import { HighlightStyle, StreamLanguage, syntaxHighlighting, type StringStream } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 
-const KEYWORDS = new Set(["classDiagram", "classDiagram-v2", "class", "direction", "namespace", "note", "for", "style", "classDef", "cssClass", "click", "link", "callback"]);
+type Kind = "class" | "sequence" | "state";
+
+const KEYWORDS: Record<Kind, Set<string>> = {
+  class: new Set(["class", "direction", "namespace", "note", "for", "style", "classDef", "cssClass", "click", "link", "callback"]),
+  sequence: new Set([
+    "participant", "actor", "as", "loop", "alt", "else", "opt", "par", "and", "critical", "option", "break", "rect", "end",
+    "note", "Note", "left", "right", "of", "over", "activate", "deactivate", "autonumber", "box", "title", "create", "destroy", "link", "links", "properties",
+  ]),
+  state: new Set(["state", "as", "note", "left", "right", "of", "end", "direction", "classDef", "class", "style"]),
+};
 
 interface State {
+  kind: Kind;
   inBody: boolean;
+  /** After the `:` of a message, transition or description: the rest of the line is text. */
+  inText: boolean;
 }
 
-export const mermaidClassLanguage = StreamLanguage.define<State>({
-  name: "mermaid-class",
-  startState: () => ({ inBody: false }),
+export const mermaidLanguage = StreamLanguage.define<State>({
+  name: "mermaid",
+  startState: () => ({ kind: "class", inBody: false, inText: false }),
+  copyState: (state) => ({ ...state }),
   token(stream, state) {
+    if (stream.sol()) state.inText = false;
     if (stream.eatSpace()) return null;
-    if (stream.sol() && stream.match(/^%%.*/)) return "comment";
+    if (stream.match(/^%%.*/)) return "comment";
+    if (state.inText) {
+      stream.skipToEnd();
+      state.inText = false;
+      return "string";
+    }
+    const header = stream.match(/^(classDiagram(-v2)?|sequenceDiagram|stateDiagram(-v2)?)(?![\w-])/) as RegExpMatchArray | null;
+    if (header) {
+      state.kind = header[1].startsWith("sequence") ? "sequence" : header[1].startsWith("state") ? "state" : "class";
+      state.inBody = false;
+      return "keyword";
+    }
     if (stream.match(/^"(?:[^"\\]|\\.)*"?/)) return "string";
     if (stream.match(/^<<[^>]*>>/)) return "meta";
-    if (stream.match(/^(<\||\*|o|<|\(\))?(--|\.\.)(\|>|\*|o(?=[\s"]|$)|>|\(\))?/)) return "operator";
-    if (stream.match(/^[{}]/)) {
-      state.inBody = stream.current() === "{";
-      return "brace";
+    if (state.kind === "class") return tokenizeClass(stream, state);
+    if (stream.match(/^\[\*\]/)) return "atom";
+    if (state.kind === "sequence" && stream.match(/^(?:<<)?--?(?:>>|>|x|\))[+-]?/)) return "operator";
+    if (state.kind === "state" && stream.match(/^-->|^--(?=\s|$)/)) return "operator";
+    if (stream.match(/^[{}]/)) return "brace";
+    if (stream.match(/^,/)) return "punctuation";
+    if (stream.match(/^:{1,3}/)) {
+      if (stream.current() === ":") state.inText = true;
+      return "punctuation";
     }
-    if (stream.match(/^:{1,3}/)) return "punctuation";
-    if (stream.match(/^[+\-#~](?=\S)/)) return "modifier";
-    if (stream.match(/^[$*](?=\s|$)/)) return "modifier";
-    if (stream.match(/^`[^`]*`?/)) return "className";
-    if (stream.match(/^~[^~\s]*~/)) return "typeName";
-    if (stream.match(/^[\p{L}\p{N}_][\p{L}\p{N}_-]*/u)) {
+    if (stream.match(/^[\p{L}\p{N}_][\p{L}\p{N}_.]*/u)) {
       const word = stream.current();
-      if (KEYWORDS.has(word) && !state.inBody) return "keyword";
+      if (KEYWORDS[state.kind].has(word) || (state.kind === "sequence" && KEYWORDS.sequence.has(word.toLowerCase()))) {
+        // A title or a frame condition runs to the end of the line.
+        if (/^(title|loop|alt|else|opt|par|and|critical|option|break|rect|box)$/.test(word)) state.inText = true;
+        return "keyword";
+      }
       if (/^(TB|TD|BT|LR|RL)$/.test(word)) return "atom";
-      if (stream.peek() === "(") return "variableName.function";
-      return state.inBody ? "variableName" : "className";
+      return "className";
     }
     stream.next();
     return null;
   },
   languageData: { commentTokens: { line: "%%" } },
 });
+
+function tokenizeClass(stream: StringStream, state: State): string | null {
+  if (stream.match(/^(<\||\*|o|<|\(\))?(--|\.\.)(\|>|\*|o(?=[\s"]|$)|>|\(\))?/)) return "operator";
+  if (stream.match(/^[{}]/)) {
+    state.inBody = stream.current() === "{";
+    return "brace";
+  }
+  if (stream.match(/^:{1,3}/)) return "punctuation";
+  if (stream.match(/^[+\-#~](?=\S)/)) return "modifier";
+  if (stream.match(/^[$*](?=\s|$)/)) return "modifier";
+  if (stream.match(/^`[^`]*`?/)) return "className";
+  if (stream.match(/^~[^~\s]*~/)) return "typeName";
+  if (stream.match(/^[\p{L}\p{N}_][\p{L}\p{N}_-]*/u)) {
+    const word = stream.current();
+    if (KEYWORDS.class.has(word) && !state.inBody) return "keyword";
+    if (/^(TB|TD|BT|LR|RL)$/.test(word)) return "atom";
+    if (stream.peek() === "(") return "variableName.function";
+    return state.inBody ? "variableName" : "className";
+  }
+  stream.next();
+  return null;
+}
 
 export const mermaidHighlightStyle = syntaxHighlighting(
   HighlightStyle.define([

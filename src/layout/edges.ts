@@ -139,8 +139,11 @@ function createSelfLoop(rel: Relation, rect: Rect, index: number): RelationGeome
   };
 }
 
+/** Where a line leaves a shape; rectangles by default, other modes pass circles and diamonds. */
+export type ClipShape = (id: string, rect: Rect, from: Point, toward: Point) => Point;
+
 /** Geometry of every relation whose ends are both placed. */
-export function computeRelationGeometry(relations: Relation[], rects: Map<string, Rect>): RelationGeometry[] {
+export function computeRelationGeometry(relations: Relation[], rects: Map<string, Rect>, clip: ClipShape = (_id, rect, from, toward) => clipToRect(rect, from, toward)): RelationGeometry[] {
   const offsets = computeFanOffsets(relations);
   const loops = new Map<string, number>();
   const out: RelationGeometry[] = [];
@@ -161,8 +164,8 @@ export function computeRelationGeometry(relations: Relation[], rects: Map<string
     const n = { x: -dir.y, y: dir.x };
     const sa = { x: ca.x + n.x * offset, y: ca.y + n.y * offset };
     const sb = { x: cb.x + n.x * offset, y: cb.y + n.y * offset };
-    const start = clipToRect(a, sa, sb);
-    const end = clipToRect(b, sb, sa);
+    const start = clip(rel.from, a, sa, sb);
+    const end = clip(rel.to, b, sb, sa);
     const from = createEndShape(rel.fromEnd, start, dir);
     const to = createEndShape(rel.toEnd, end, { x: -dir.x, y: -dir.y });
     const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };

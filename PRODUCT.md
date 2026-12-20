@@ -4,14 +4,14 @@ This file holds **what** the app must do and for whom. How it looks and feels is
 
 ## Users and purpose
 
-Software developers, students and architects who need a UML class diagram: for a design discussion, documentation, a README, a slide or an exam. They want to write the model quickly as text (and keep that text in version control), but also want to point, drag and click when that is faster, and finally download a good-looking picture.
+Software developers, students and architects who need a UML class, sequence or state diagram: for a design discussion, documentation, a README, a slide or an exam. They want to write the model quickly as text (and keep that text in version control), but also want to point, drag and click when that is faster, and finally download a good-looking picture.
 
-Success: a class diagram someone is happy to show to others, made in minutes, without an account, a server or an install step, and readable by other tools because the text is standard Mermaid.
+Success: a diagram someone is happy to show to others, made in minutes, without an account, a server or an install step, and readable by other tools because the text is standard Mermaid.
 
 ## Principles
 
-1. **The text is the source of truth for content.** Classes, members, relations and notes live in the text. The visual editor changes the text surgically; it keeps comments, blank lines and formatting of everything it does not touch.
-2. **Layout is the user's, not the text's.** Positions are never written into the text. What the user placed stays where it is until they ask for an automatic arrangement.
+1. **The text is the source of truth for content.** Classes, members, relations, participants, messages, states, transitions and notes live in the text. The visual editor changes the text surgically; it keeps comments, blank lines and formatting of everything it does not touch.
+2. **Layout is the user's, not the text's.** Positions are never written into the text. What the user placed stays where it is until they ask for an automatic arrangement. (Sequence diagrams are the exception: their layout *is* the order in the text, so moving something there reorders statements.)
 3. **Nothing leaves the browser.** No backend, no upload, no analytics, no runtime network requests other than the app's own update check.
 4. **Never lose work.** Autosave, undo for every change, and updates that keep the current diagram.
 
@@ -27,12 +27,13 @@ Success: a class diagram someone is happy to show to others, made in minutes, wi
 
 ### R2. Text language
 
-- R2.1 The language is the class-diagram subset of **Mermaid** (`classDiagram`), so text written here renders on GitHub, GitLab and in other Mermaid tools, and Mermaid text from elsewhere opens here.
+- R2.0 The diagram type comes from the header line: `classDiagram` (class diagram), `sequenceDiagram` (R10) or `stateDiagram` / `stateDiagram-v2` (R11). Text without a known header is a class diagram. The type is never stored separately; changing the header changes the mode.
+- R2.1 The language is **Mermaid** (`classDiagram`, `sequenceDiagram`, `stateDiagram-v2`), so text written here renders on GitHub, GitLab and in other Mermaid tools, and Mermaid text from elsewhere opens here.
 - R2.2 Supported: classes (with optional body, label `["…"]`, generics `~T~`, backtick names), stereotypes (`<<interface>>`, `<<abstract>>`, `<<enumeration>>`, any other), attributes and methods with visibility (`+ - # ~`), static (`$`) and abstract (`*`) classifiers, members written as `Class : member`, all relation operators (`<|--`, `*--`, `o--`, `-->`, `..>`, `..|>`, `--`, `..`, reversed and two-way forms, lollipop `()`), multiplicities (`"1"`, `"*"`), relation labels, `note` and `note for Class`, `direction TB|BT|LR|RL`, `namespace` blocks (classes are drawn, the namespace frame is not), `%%` comments, Markdown ```` ```mermaid ```` fences.
 - R2.3 Styling statements (`style`, `classDef`, `cssClass`, `click`, `link`, `callback`) are kept in the text but not drawn; the editor shows a warning on them.
 - R2.4 A missing `classDiagram` header is a warning, not an error.
 
-### R3. Visual editing
+### R3. Visual editing (class diagrams; R10 and R11 for the other types)
 
 Each of these changes the text (R3.1–R3.8) and is one undo step:
 
@@ -55,8 +56,10 @@ These change only the layout and are **not** written to the text:
 ### R4. Undo and persistence
 
 - R4.1 Undo/redo covers text edits, canvas edits and moves together. Bursts of typing form one undo step.
-- R4.2 The diagram text, positions, zoom/pan and split size are saved in the browser (localStorage) automatically and restored on the next visit.
-- R4.3 "New" starts an empty diagram (after confirmation); "Open" loads a `.mmd`, `.mermaid`, `.md` or `.txt` file. Both are undoable within the session.
+- R4.2 Diagrams (text and positions), zoom/pan and split size are saved in the browser (localStorage) automatically and restored on the next visit. Nothing leaves the device.
+- R4.3 "New" starts a class, sequence or state diagram (a menu): an empty class diagram, or a sequence or state diagram from a short example that shows the main syntax (`src/common/samples.ts`); "Open" loads a `.mmd`, `.mermaid`, `.md` or `.txt` file. Both create a new saved diagram and open it; the previous diagram stays in the list (R4.5).
+- R4.5 Several diagrams are saved side by side. The "Diagrams" menu lists them, newest change first, with name, type and age, and switches between them; the open one is saved first. A diagram is named after its content (a sequence diagram's title or first participants, the first class, the state a state diagram starts in) until the user renames it; an opened file is named after the file, and a chosen name is the download's file name. Deleting asks first and cannot be undone; deleting the last diagram leaves an empty class diagram. Undo history is per diagram and kept while the page is open; switching itself is not an undo step. The next visit opens the diagram that was open last.
+- R4.6 The single saved diagram of earlier versions becomes the first diagram of the list; a diagram is never lost to a failed write (the old key is removed only after the new ones are written). If the browser cannot save (storage full or turned off), a message says so once and the app keeps working in memory. Diagrams created, renamed or deleted in another tab show up in the list.
 - R4.4 The first visit shows an example diagram that demonstrates the main notation.
 
 ### R5. Download
@@ -81,18 +84,32 @@ These change only the layout and are **not** written to the text:
 
 ### R8. Help ("?")
 
-- R8.1 A "?" button (and the `?` key) opens a help dialog with: all keyboard shortcuts, mouse and touch gestures, a short syntax reference, the version and build date, a link to the repository and to open an issue (inviting contributions), and "Check for updates".
+- R8.1 A "?" button (and the `?` key) opens a help dialog with: all keyboard shortcuts, mouse and touch gestures and a short syntax reference (both for the current diagram type), the version and build date, a link to the repository and to open an issue (inviting contributions), and "Check for updates".
 - R8.2 The shortcut list in the dialog is generated from the same table that handles the keys, so it is always accurate.
 
 ### R9. Accessibility
 
-- R9.1 Every action is reachable by keyboard: classes and notes are focusable; the inspector edits everything the canvas can; shortcuts for frequent actions.
+- R9.1 Every action is reachable by keyboard: shapes, relations, messages, transitions and notes are focusable; the inspector edits everything the canvas can; shortcuts for frequent actions.
 - R9.2 Text contrast of at least 4.5:1 in light and dark themes; visible focus.
 - R9.3 The theme follows the operating system (light or dark); downloads are always light.
 
+### R10. Sequence diagrams
+
+- R10.1 Supported Mermaid `sequenceDiagram` syntax: `participant` and `actor` declarations with `as` aliases and the `@{ "type": … }` form (the type is shown as «type»); participants in order of declaration or first mention; all message arrows (`->>`, `-->>`, `->`, `-->`, `-x`, `--x`, `-)`, `--)`, `<<->>`, `<<-->>`) with text, `+`/`-` activation shorthand, `activate`/`deactivate`; `Note left of|right of|over A[,B]`; `loop`, `opt`, `break`, `alt`/`else`, `par`/`and`, `critical`/`option`, `rect` blocks, nested; `autonumber` (with start and step); `title`; `<br>` line breaks; `%%` comments.
+- R10.2 Valid Mermaid that is not drawn gives a warning and stays in the text: `box`, `create`/`destroy` (the participant is drawn like any other), `link`/`links`/`properties`, half-arrows and central connections. Unknown lines and unclosed blocks are errors.
+- R10.3 The layout follows from the text and stores no positions: lifelines left to right, one row per message, note or block line from top to bottom.
+- R10.4 Canvas edits, each one undo step written into the text: add a participant or actor (toolbar, `N`, double-click empty space at that horizontal place); rename it (an id-like name renames every mention, other text becomes the display name); drag a participant sideways to reorder the declarations; drag the connect handle below a participant to a lifeline to insert a message at that height (inside the block there), to its own lifeline for a self message, or to empty space for a new participant with a message to it; edit message, note and block texts in place; change arrow type and activation, reverse, move a message or note up and down within its block (inspector or ↑/↓), put a message into a new frame, change a frame's kind and condition, remove a frame (keeping its content); add, place and delete notes; toggle numbering; delete anything (deleting a participant deletes every statement that mentions it).
+
+### R11. State diagrams
+
+- R11.1 Supported Mermaid `stateDiagram-v2` (and `stateDiagram`) syntax: states by id, `state "Label" as Id`, `Id : description` (a lone description is the title, as in Mermaid; several are lines below the id), transitions `A --> B : label`, `[*]` start and end points (separate ones per composite state), `<<choice>>`, `<<fork>>`, `<<join>>`, composite states `state X { … }` nested to any depth, `note left of|right of X : text` and the multi-line `note … end note` form, `direction`, `%%` comments.
+- R11.2 Kept in the text but not drawn, with a warning: concurrent regions (`--`, drawn in one frame), `classDef`, `class`, `style` and `:::` styling.
+- R11.3 States, pseudo-states, empty composite states and notes have positions like classes (R3.9–R3.12, "Arrange" included). A composite state with states inside is a frame around them; dragging the frame moves its contents.
+- R11.4 Canvas edits, each one undo step written into the text: add a state (toolbar, `N`, double-click; inside the composite state under the pointer); rename it or set its display name; change its kind (state, choice, fork, join); add, edit and delete descriptions; make it initial or final (adds `[*] --> X` or `X --> [*]` in its scope); add a transition by dragging the connect handle to another state or to empty space (a new state); edit, reverse and delete transitions; add, edit and delete notes; delete a state with everything inside it and its transitions. New statements go into the scope they belong to (the top level or the body of the right composite state).
+
 ## Out of scope (for now)
 
-- Other UML diagram types (sequence, state, …).
+- Other UML diagram types (activity, component, use case, …).
 - Writing positions or styling back into the text.
-- Multiple documents in the app (use files), collaboration, sharing links.
-- Drawing namespace frames, `classDef` styles and click links.
+- Folders, search or tags for saved diagrams; syncing them between devices; collaboration, sharing links.
+- Drawing namespace frames, `classDef` styles and click links; sequence `box` groups and participant creation/destruction; concurrent regions of state diagrams as separate areas.

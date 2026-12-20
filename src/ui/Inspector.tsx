@@ -3,7 +3,7 @@
  * can do by pointer is reachable here by keyboard. Fields commit on Enter or
  * when they lose focus; each commit is one undo step.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { getRelationType, RELATION_TYPES, type RelationType } from "../uml/edits";
 import { getClassKind, type ClassDef, type ClassKind, type Member, type Note, type Relation } from "../uml/model";
 import { IconArrowSwap, IconClose, IconPlus, IconTrash } from "./icons";
@@ -20,7 +20,7 @@ interface CommitFieldProps {
 }
 
 /** A text input that reports its value on Enter or blur, and resets on Escape. */
-function CommitField({ value, label, placeholder, className, list, mono, onCommit }: CommitFieldProps) {
+export function CommitField({ value, label, placeholder, className, list, mono, onCommit }: CommitFieldProps) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const commit = (): void => {
@@ -44,6 +44,44 @@ function CommitField({ value, label, placeholder, className, list, mono, onCommi
         } else if (e.key === "Escape") {
           setDraft(value);
           (e.target as HTMLInputElement).blur();
+        }
+      }}
+    />
+  );
+}
+
+/** The side panel around one inspector: header with a close button, content and action buttons. */
+export function InspectorPanel({ eyebrow, label, onClose, children, actions }: { eyebrow: string; label: string; onClose: () => void; children?: ReactNode; actions?: ReactNode }) {
+  return (
+    <aside className="inspector" aria-label={label}>
+      <header className="inspector-head">
+        <span className="eyebrow">{eyebrow}</span>
+        <button type="button" className="icon-btn small" aria-label="Close panel" title="Close (Esc)" onClick={onClose}>
+          <IconClose />
+        </button>
+      </header>
+      {children}
+      {actions && <footer className="inspector-actions">{actions}</footer>}
+    </aside>
+  );
+}
+
+/** A multi-line text field that commits when it loses focus. */
+export function CommitTextArea({ value, label, onCommit }: { value: string; label: string; onCommit: (value: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <textarea
+      className="field note-field"
+      value={draft}
+      aria-label={label}
+      rows={4}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => draft !== value && onCommit(draft)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          setDraft(value);
+          (e.target as HTMLTextAreaElement).blur();
         }
       }}
     />
@@ -313,7 +351,8 @@ export function RelationInspector({ relation, onSetType, onUpdate, onSwap, onSel
 }
 
 export interface NoteInspectorProps {
-  note: Note;
+  /** A class, sequence or state note: its text and what it is attached to. */
+  note: Pick<Note, "text"> & { forClass?: string | null };
   onUpdate: (text: string) => void;
   onShowInText: () => void;
   onDelete: () => void;

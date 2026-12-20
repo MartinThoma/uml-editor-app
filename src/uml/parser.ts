@@ -18,6 +18,7 @@ import type {
   Span,
   Visibility,
 } from "./model";
+import { createSpan, skipFrontMatter, splitLines, type Line } from "../common/source";
 
 const NAME = String.raw`(?:\x60[^\x60]+\x60|[\p{L}\p{N}_][\p{L}\p{N}_\-]*)`;
 const LEFT_END = String.raw`(<\||\*|o|<|\(\))?`;
@@ -40,41 +41,9 @@ const DIRECTION_RE = /^direction\s+(TB|TD|BT|LR|RL)\s*$/;
 const IGNORED_RE = /^(style|classDef|cssClass|click|link|callback)\b/;
 const SILENT_RE = /^(accTitle|accDescr|title)\b/;
 
-interface Line {
-  /** Offset of the first non-blank character. */
-  from: number;
-  /** Offset after the last non-blank character. */
-  to: number;
-  /** Trimmed text. */
-  text: string;
-  /** Leading whitespace. */
-  indent: string;
-}
-
-function splitLines(source: string): Line[] {
-  const lines: Line[] = [];
-  let start = 0;
-  while (start <= source.length) {
-    let end = source.indexOf("\n", start);
-    if (end < 0) end = source.length;
-    const raw = source.slice(start, end).replace(/\r$/, "");
-    const lead = raw.length - raw.trimStart().length;
-    const text = raw.trim();
-    lines.push({ from: start + lead, to: start + lead + text.length, text, indent: raw.slice(0, lead) });
-    if (end === source.length) break;
-    start = end + 1;
-  }
-  return lines;
-}
-
 /** Strip backticks from a quoted class name. */
 function getPlainName(token: string): string {
   return token.startsWith("`") && token.endsWith("`") ? token.slice(1, -1) : token;
-}
-
-function createSpan(base: number, indices: [number, number] | undefined): Span {
-  if (!indices) return { from: base, to: base };
-  return { from: base + indices[0], to: base + indices[1] };
 }
 
 function parseEnd(token: string | undefined): EndKind {
@@ -170,15 +139,8 @@ export function parseDiagram(source: string): Diagram {
   };
 
   const lines = splitLines(source);
-  let index = 0;
-
   // Optional YAML front matter (`---` ... `---`) before anything else.
-  while (index < lines.length && lines[index].text === "") index++;
-  if (lines[index]?.text === "---") {
-    let end = index + 1;
-    while (end < lines.length && lines[end].text !== "---") end++;
-    if (end < lines.length) index = end + 1;
-  }
+  let index = skipFrontMatter(lines);
 
   let sawContent = false;
   for (; index < lines.length; index++) {

@@ -20,8 +20,9 @@ import {
   type ShapeBox,
 } from "../layout/metrics";
 import type { Diagram, Relation } from "../uml/model";
+import type { Selection } from "./DiagramCanvas";
 
-export type Selection = { type: "class"; id: string } | { type: "relation"; id: string } | { type: "note"; id: string };
+export type { Selection };
 
 const STROKE = "var(--uml-stroke)";
 
@@ -39,7 +40,7 @@ function formatPoints(points: Point[]): string {
   return points.map((p) => `${Math.round(p.x * 10) / 10},${Math.round(p.y * 10) / 10}`).join(" ");
 }
 
-function EndDecoration({ shape }: { shape: EndShape }) {
+export function EndDecoration({ shape }: { shape: EndShape }) {
   switch (shape.kind) {
     case "triangle":
     case "diamond-hollow":
@@ -55,7 +56,7 @@ function EndDecoration({ shape }: { shape: EndShape }) {
   }
 }
 
-const LABEL_STYLE = {
+export const LABEL_STYLE = {
   fill: "var(--uml-text)",
   fontSize: 12,
   paintOrder: "stroke",
@@ -153,7 +154,7 @@ function ClassShape({ box, rect, selected }: { box: ClassBox; rect: Rect; select
   );
 }
 
-function NoteShape({ box, rect, selected }: { box: NoteBox; rect: Rect; selected: boolean }) {
+export function NoteShape({ box, rect, selected }: { box: NoteBox; rect: Rect; selected: boolean }) {
   const { width, height } = box;
   const f = NOTE_FOLD;
   return (
@@ -184,7 +185,7 @@ interface DiagramSvgProps {
 export const DiagramSvg = memo(function DiagramSvg({ diagram, boxes, rects, selection }: DiagramSvgProps) {
   const geometry = computeRelationGeometry(diagram.relations, rects);
   const byId = new Map(diagram.relations.map((r) => [r.id, r]));
-  const checkSelected = (type: Selection["type"], id: string) => selection?.type === type && selection.id === id;
+  const checkSelected = (type: string, id: string) => selection?.type === type && selection.id === id;
   // Draw the selected relation last so its highlight is on top of other lines.
   const ordered = [...geometry].sort((a, b) => Number(checkSelected("relation", a.id)) - Number(checkSelected("relation", b.id)));
   return (

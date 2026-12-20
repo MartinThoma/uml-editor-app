@@ -1,7 +1,7 @@
 {
   "name": "UML Editor",
   "short_name": "UML Editor",
-  "description": "Write UML class diagrams as Mermaid text or edit them visually, then download SVG or PNG. Works offline; your diagram stays in your browser.",
+  "description": "Write UML class, sequence and state diagrams as Mermaid text or edit them visually, then download SVG or PNG. Works offline; your diagrams stay in your browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

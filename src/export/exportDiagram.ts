@@ -15,6 +15,7 @@ export const EXPORT_PALETTE: Record<string, string> = {
   "--uml-muted": "#5a6271",
   "--uml-note": "#fff7d1",
   "--uml-note-stroke": "#b09a3e",
+  "--uml-highlight-opacity": "0.55",
 };
 
 const MARGIN = 20;
@@ -63,7 +64,7 @@ export interface SvgExport {
 }
 
 /** Build a standalone SVG document from the canvas's `[data-diagram]` group. */
-export async function createSvgExport(diagramGroup: SVGGElement): Promise<SvgExport> {
+export async function createSvgExport(diagramGroup: SVGGElement, title = "UML class diagram"): Promise<SvgExport> {
   const clone = diagramGroup.cloneNode(true) as SVGGElement;
   // Measure after removing hit areas, so invisible wide strokes don't add margins.
   const probe = document.createElementNS(SVG_NS, "svg");
@@ -86,7 +87,7 @@ export async function createSvgExport(diagramGroup: SVGGElement): Promise<SvgExp
   const markup =
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="${x} ${y} ${width} ${height}">` +
-    `<title>UML class diagram</title>` +
+    `<title>${escapeXml(title)}</title>` +
     (font ? `<style>${font}</style>` : "") +
     `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${EXPORT_PALETTE["--uml-paper"]}"/>` +
     body +
@@ -126,8 +127,12 @@ export function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** A file name stem from the diagram: the first class name, or `class-diagram`. */
-export function createFileStem(firstClass: string | undefined): string {
-  const stem = (firstClass ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return stem ? `${stem}-diagram` : "class-diagram";
+function escapeXml(text: string): string {
+  return text.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
+}
+
+/** A file name stem from the diagram: its first name (class, title, state) plus `-diagram`, or `fallback`. */
+export function createFileStem(firstName: string | undefined, fallback = "class-diagram"): string {
+  const stem = (firstName ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return stem ? `${stem}-diagram` : fallback;
 }

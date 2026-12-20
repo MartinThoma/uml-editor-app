@@ -45,6 +45,8 @@
   --uml-muted: #5a6271;
   --uml-note: #fff7d1;
   --uml-note-stroke: #b09a3e;
+  /* Opacity of the color of a sequence diagram's rect highlight. */
+  --uml-highlight-opacity: 0.55;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -89,6 +91,7 @@
     --uml-muted: #a0a8b6;
     --uml-note: #38331f;
     --uml-note-stroke: #8f7d3f;
+    --uml-highlight-opacity: 0.22;
   }
 }
 
@@ -215,6 +218,8 @@ kbd {
 
 .workspace {
   display: grid;
+  /* The last row of .app: the phone tabs above it are only there on narrow screens. */
+  grid-row: 3;
   grid-template-columns: 38% 6px 1fr;
   min-height: 0;
 }
@@ -512,6 +517,94 @@ textarea.field {
   font-size: 11px;
 }
 
+/* The list of saved diagrams. */
+.diagrams-current {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diagrams-menu {
+  width: min(360px, calc(100vw - 16px));
+}
+
+.diagram-list {
+  display: grid;
+  gap: 2px;
+  max-height: min(60vh, 420px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.diagram-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 5px;
+}
+
+.diagram-row.is-active {
+  background: var(--hover);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.menu .diagram-open {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  gap: 1px;
+  padding: 6px 10px;
+  color: inherit;
+}
+
+.diagram-name,
+.diagram-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diagram-row.is-active .diagram-name {
+  font-weight: 600;
+}
+
+.diagram-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.menu .diagram-row .icon-btn {
+  flex: none;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--muted);
+}
+
+.menu .diagram-row .icon-btn:hover,
+.menu .diagram-row .icon-btn:focus-visible {
+  color: var(--ink);
+}
+
+.diagram-rename {
+  flex: 1;
+  min-width: 0;
+  margin: 3px 0 3px 4px;
+}
+
+.menu-note {
+  margin: 4px 0 0;
+  padding: 6px 10px 4px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* ------------------------------------------------------------------ */
 /* Canvas                                                              */
 /* ------------------------------------------------------------------ */
@@ -702,7 +795,8 @@ textarea.field {
 
 .segmented {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   margin-top: 8px;
   padding: 2px;
   border-radius: 6px;
@@ -724,6 +818,11 @@ textarea.field {
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 1px 2px rgba(20, 24, 31, 0.12);
+}
+
+/* Right after a press on a shape, the second click of a double-click goes to the canvas, not the inspector that just opened over it. */
+.canvas-host.is-pressing ~ .inspector {
+  pointer-events: none;
 }
 
 .inspector-section {
@@ -787,6 +886,25 @@ textarea.field {
 
 .note-field {
   min-height: 90px;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.button-row select {
+  flex: 1;
+}
+
+.check-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 13px;
 }
 
 .inspector-actions {

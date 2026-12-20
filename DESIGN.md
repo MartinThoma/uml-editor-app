@@ -4,21 +4,21 @@ This file holds the UI, UX and visual design choices. Requirements are in [PRODU
 
 ## Direction
 
-**A drafting table for class diagrams.** Calm paper, crisp ink, one cobalt accent for what is selected or actionable. The diagram is the hero; the chrome stays quiet and small. The diagram itself follows textbook UML notation so it reads correctly in a lecture, a design review or a README.
+**A drafting table for UML diagrams** (class, sequence, state). Calm paper, crisp ink, one cobalt accent for what is selected or actionable. The diagram is the hero; the chrome stays quiet and small. The diagram itself follows textbook UML notation so it reads correctly in a lecture, a design review or a README.
 
 ## Principles
 
 - **Quiet chrome, loud content.** Neutral grays for the frame; color only for the accent (selection, primary action, the connect handle), errors and warnings, and the yellow of notes.
 - **Text and picture are peers.** Equal footing side by side; the split is adjustable. Everything that can be done on the canvas can also be typed, and the inspector names the text it changes ("Show in text").
 - **Direct manipulation first, panels second.** Double-click to add or edit in place; drag to connect. The inspector exists for keyboard users, for discoverability and for fields that are awkward to edit in place (type, multiplicities).
-- **Say what happens.** Relation types are shown with their reading ("Inheritance (extends)", "Aggregation (is part of (shared))"), the relation inspector reads as a sentence ("Shape is part of (shared) Canvas"). Confirmation texts say that Undo brings things back.
+- **Say what happens.** Relation types are shown with their reading ("Inheritance (extends)", "Aggregation (is part of (shared))"), the relation inspector reads as a sentence ("Shape is part of (shared) Canvas"). Confirmation texts say whether Undo brings things back (deleting a saved diagram says it cannot be undone).
 - **No motion.** Nothing animates; state changes are instant. Suits a precision tool and honours reduced-motion preferences by default.
 
 ## Layout
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ ▣ UML Editor  New  Open  Download ▾ │ ↶ ↷           [Update] [Install] (?)│  48px top bar
+│ ▣ UML Editor  ❐ Shape ▾ New ▾  Open  Download ▾ │ ↶ ↷ [Update] [Install] ?│  48px top bar
 ├──────────────────────────┬─┬─────────────────────────────────────────────┤
 │  1 classDiagram          │ │ [Class] [Note] [Arrange]        ┌──────────┐ │
 │  2   class Shape {       │ │                                 │Inspector │ │
@@ -30,8 +30,11 @@ This file holds the UI, UX and visual design choices. Requirements are in [PRODU
 ```
 
 - Text pane 38% wide by default, resizable between 18% and 70% with the 6px splitter.
-- Canvas tools (add class, add note, arrange) float top-left; zoom controls bottom-left; the inspector floats top-right (300px), so the three never collide.
-- The status bar under the text shows "N classes · M relations", or the first problem ("1 error · line 6: …") as a button that jumps to it.
+- Canvas tools float top-left and depend on the diagram type: class diagrams [Class] [Note] [Arrange], sequence diagrams [Participant] [Actor] [Note] [Numbers] (a toggle for `autonumber`), state diagrams [State] [Note] [Arrange]. Zoom controls sit bottom-left; the inspector floats top-right (300px), so the three never collide.
+- The first top-bar button names the open diagram (stacked-sheets icon, name cut with an ellipsis after 180px) and opens the list of saved diagrams: a popover (360px, scrolls after 420px) with one row per diagram, newest change first. A row shows the name and "Type · age" ("Sequence diagram · 5 min ago"); the open one has a bold name, the hover background and a 3px accent bar on the left. Each row ends with Rename (pencil) and Delete (trash) icon buttons; Rename turns the name into a field (Enter or blur saves, Escape cancels, an empty name goes back to the name from the content). A footnote says the diagrams live in this browser only.
+- "New" is a menu: class, sequence or state diagram, each with its header as the hint. Sequence and state diagrams start from a short example (an online order; a document review) whose comments say how to begin. The new diagram opens next to the old ones, and a toast says that the previous diagram is under Diagrams.
+- Each diagram keeps its zoom and pan while the page is open; a diagram opened for the first time zooms to fit.
+- The status bar under the text shows "N classes · M relations" ("N participants · M messages", "N states · M transitions"), or the first problem ("1 error · line 6: …") as a button that jumps to it.
 - **Narrow screens (≤ 760px):** labels in the top bar and canvas tools collapse to icons, text and diagram become two tabs ("Text" shows an error count badge), zoom controls move top-right, and the inspector becomes a bottom sheet (max 58% height). The hidden tab stays laid out (`visibility: hidden`) so downloads still work from the text tab.
 
 ## Interaction
@@ -48,12 +51,34 @@ This file holds the UI, UX and visual design choices. Requirements are in [PRODU
 | Double-click empty part of a compartment | Add attribute or method there |
 | Drag the round handle right of the selected class | Connect: drop on a class for an association, on empty space for a new connected class |
 
+Sequence diagrams:
+
+| Gesture | Effect |
+|---|---|
+| Double-click empty space | New participant at that horizontal place, name field open |
+| Double-click a participant, message, note or frame condition | Edit it in place (a name that is not a valid id becomes the display name) |
+| Drag a participant sideways | Reorder the lifelines (vertical movement is ignored) |
+| Drag the round handle below the selected participant | Send a message: drop on a lifeline at the height where it goes (inside the frame there), on its own lifeline for a self message, on empty space for a new participant |
+| ↑ / ↓ on a selected message or note | Move it one step within its frame |
+| ← / → on a selected participant | Move it one place |
+
+State diagrams:
+
+| Gesture | Effect |
+|---|---|
+| Double-click empty space | New state there (inside the composite state whose frame is under the pointer) |
+| Double-click a state title, description line, transition label or note | Edit it in place |
+| Double-click a composite state's frame below its title | New state inside it |
+| Drag a state, pseudo-state or note | Move it; dragging a frame moves everything in it |
+| Drag the round handle of the selected state | Add a transition: drop on a state, or on empty space for a new connected state |
+
 - In-place editors are real text inputs placed exactly over the edited text and scaled with the zoom. Enter (Ctrl/⌘+Enter for notes) or clicking elsewhere commits; Escape cancels. A class name that is empty, invalid or taken is refused with a toast, and the field resets.
 - Inspector fields commit on Enter or blur; Escape resets the field. Each commit is one undo step.
+- The inspector floats over the canvas and can cover the shape just selected. For half a second after a press on a shape it lets clicks through, so a double-click on a covered shape still edits it.
 - Keyboard focus on a class selects it; Tab walks through classes and notes.
 - Keyboard shortcuts are listed in the help dialog, generated from the same table that handles the keys. Single-key shortcuts (`N`, `L`, `F`, `+`, `-`, `?`, Delete, arrows) only act when focus is not in a text field, and Enter, arrows and Backspace on a focused button or link keep their usual meaning.
-- New and Open ask for confirmation (native `confirm`) and mention that Undo brings the old diagram back.
-- Toasts (bottom center, 3.2s, `role=status`) report refusals and completed file opens.
+- New and Open do not ask: they never replace a diagram. Open asks only when the file contains no diagram. Deleting a saved diagram asks (native `confirm`) and says that it cannot be undone.
+- Toasts (bottom center, 3.2s, `role=status`) report refusals, completed file opens, new diagrams, and (once) that the browser could not save.
 - The "Update and reload" button appears in the top bar only when a new version is fully downloaded; it is the only primary (filled) button in the app.
 
 ## UML notation
@@ -77,6 +102,23 @@ This file holds the UI, UX and visual design choices. Requirements are in [PRODU
 - Relations are straight lines between box borders. Several relations between the same two classes fan out 18px apart; a relation from a class to itself is a loop at its top-right corner.
 - Selection: a 2px accent outline 3px outside the box; a selected relation gets a soft accent underlay.
 
+### Sequence diagrams
+
+- Participants: a box with a faint header tint and the bold name (a «type» line above it for `@{ "type": … }`), or for actors a stick figure with the name below. The head is repeated at the bottom of the lifeline; all heads have the height of the tallest.
+- Lifelines: dashed (5/4) in the muted color. Activation bars: 10px wide, header tint, nested bars offset by half a bar.
+- Messages: solid or dashed (6/4) lines with a filled arrowhead (`->>`), an open arrowhead (`-)`), a cross (`-x`) or no head (`->`); two-way arrows have heads at both ends. The text sits above the line, centered; a self message is a loop to the right with the text left-aligned above it. With `autonumber`, a dark circle with the number sits at the start of the line.
+- Frames (`loop`, `alt`, …): a thin outline spanning the boxes of the participants involved, the keyword in a pentagon tab at the top-left and the condition as `[condition]` next to it; `else`/`and`/`option` branches are dashed dividers with their `[condition]`. `rect` is a colored background (the color from the text at 55% opacity, 22% in the dark theme) without an outline.
+- Notes: the yellow folded-corner note, beside or over the lifelines, text wrapped at 220px.
+- A `title` is centered above the participants at 16px/600.
+
+### State diagrams
+
+- States: rounded boxes (10px radius) with the bold title; description lines below a divider, left-aligned. As in Mermaid, a state with a single description shows that description as its title.
+- Start: filled 20px circle. End: 24px circle with a filled inner circle. Choice: 32px diamond. Fork/join: a 90×9px filled bar (vertical for LR/RL).
+- Composite states: a frame with a 32px header band holding the title, around the states inside; an empty composite is a 160×80 box with the same header.
+- Transitions: straight solid lines with an open arrowhead, clipped to circles and diamonds; labels at the middle with a paper halo, drawn above the states so a box next to a line never hides its label; parallel transitions fan out like relations.
+- Notes: as in class diagrams, connected to their state with a dashed line.
+
 ## Color
 
 All colors are CSS custom properties; dark values apply through `prefers-color-scheme: dark`.
@@ -94,7 +136,7 @@ All colors are CSS custom properties; dark values apply through `prefers-color-s
 | `--danger` | `#b3261e` | `#f28b82` | Errors, delete |
 | `--warning` | `#9a6200` | `#e0b050` | Warnings |
 
-Diagram colors (`--uml-*`) are separate so the canvas can follow the theme while **downloads always use the light palette** (white paper, `#272c35` outlines, `#1b1f27` text, `#f1f3f7` headers, `#fff7d1` notes).
+Diagram colors (`--uml-*`, plus `--uml-highlight-opacity` for sequence `rect` backgrounds) are separate so the canvas can follow the theme while **downloads always use the light palette** (white paper, `#272c35` outlines, `#1b1f27` text, `#f1f3f7` headers, `#fff7d1` notes).
 
 Syntax highlighting: keywords purple, operators and modifiers cobalt (bold), stereotypes and directions orange, strings green, method names teal, comments gray italic.
 
@@ -111,6 +153,6 @@ A class box (cobalt header bar, two member lines) above a hollow generalization 
 ## Accessibility
 
 - Text contrast ≥ 4.5:1 in both themes; focus ring 2px accent with 2px offset.
-- Canvas is an `application` region with instructions in its label; classes and notes are focusable buttons named "Class Shape" / "Note".
+- Canvas is an `application` region with instructions in its label (per diagram type); shapes are focusable buttons with names such as "Class Shape", "Participant Alice", "Message from A to B: Hello", "State Idle", "Transition from Idle to Busy: start" or "Note".
 - All icon buttons have labels and tooltips that include their shortcut.
 - The help dialog is a native modal `<dialog>` (Escape and backdrop click close it).

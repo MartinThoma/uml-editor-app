@@ -77,7 +77,7 @@ function checkOverlap(a: Rect, b: Rect, margin: number): boolean {
 }
 
 /** Bounding box of placed shapes, or null when nothing is placed. */
-export function getBounds(positions: Positions, boxes: Map<string, ShapeBox>): Rect | null {
+export function getBounds(positions: Positions, boxes: Map<string, { width: number; height: number }>): Rect | null {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;

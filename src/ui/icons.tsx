@@ -75,6 +75,29 @@ export const IconClass = () => (
     <path d="M2.5 6h11M2.5 9.5h11" />
   </Icon>
 );
+export const IconParticipant = () => (
+  <Icon>
+    <rect x="3" y="2" width="10" height="5" rx="1" />
+    <path d="M8 7v7" strokeDasharray="1.6 1.6" />
+  </Icon>
+);
+export const IconActor = () => (
+  <Icon>
+    <circle cx="8" cy="3.5" r="2" />
+    <path d="M8 5.5v4.5M4.5 7.5h7M5 14l3-4 3 4" />
+  </Icon>
+);
+export const IconState = () => (
+  <Icon>
+    <rect x="2" y="4" width="12" height="8" rx="3.5" />
+  </Icon>
+);
+export const IconNumbers = () => (
+  <Icon>
+    <circle cx="5" cy="8" r="3" />
+    <path d="M10 6h4M10 10h4" />
+  </Icon>
+);
 export const IconNote = () => (
   <Icon>
     <path d="M3 2.5h7l3 3v8H3zM10 2.5v3h3" />
@@ -107,3 +130,14 @@ export function AppMark({ size = 22 }: { size?: number }) {
     </svg>
   );
 }
+export const IconPencil = () => (
+  <Icon>
+    <path d="M10.5 3l2.5 2.5L6 12.5 3 13l.5-3zM9 4.5L11.5 7" />
+  </Icon>
+);
+/** Stacked sheets: the list of saved diagrams. */
+export const IconDiagrams = () => (
+  <Icon>
+    <path d="M5.5 2.5h7v9M3.5 4.5h7v9h-7z" />
+  </Icon>
+);

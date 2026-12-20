@@ -6,8 +6,12 @@ import { startServer } from "./serve-dist.mjs";
 
 const DIST = new URL("../dist/", import.meta.url).pathname;
 
+/** The saved text of the open diagram. */
 async function getStoredText(page: Page): Promise<string> {
-  return page.evaluate(() => JSON.parse(localStorage.getItem("uml-editor:doc:v1") ?? "{}").text ?? "");
+  return page.evaluate(() => {
+    const index = JSON.parse(localStorage.getItem("uml-editor:diagrams:v1") ?? "{}");
+    return JSON.parse(localStorage.getItem(`uml-editor:diagram:${index.activeId}`) ?? "{}").text ?? "";
+  });
 }
 
 async function getEditorText(page: Page): Promise<string> {

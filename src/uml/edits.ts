@@ -16,6 +16,7 @@ import {
   type Relation,
   type Span,
 } from "./model";
+import { ANY_HEADER_RE } from "../common/source";
 
 interface Replacement {
   from: number;
@@ -44,11 +45,21 @@ export function checkValidClassName(name: string): boolean {
   return trimmed.length > 0 && !/[`\n{}"]/.test(trimmed);
 }
 
-function getLineStart(text: string, offset: number): number {
+export function getLineStart(text: string, offset: number): number {
   return text.lastIndexOf("\n", offset - 1) + 1;
 }
 
-function getLineIndent(text: string, offset: number): string {
+/** The trimmed line around an offset, as a statement span. */
+export function getLineStatementSpan(text: string, offset: number): Span {
+  const start = getLineStart(text, offset);
+  let end = text.indexOf("\n", offset);
+  if (end < 0) end = text.length;
+  const line = text.slice(start, end);
+  const lead = line.length - line.trimStart().length;
+  return { from: start + lead, to: start + line.trimEnd().length };
+}
+
+export function getLineIndent(text: string, offset: number): string {
   const start = getLineStart(text, offset);
   return /^[ \t]*/.exec(text.slice(start))![0];
 }
@@ -57,7 +68,7 @@ function getLineIndent(text: string, offset: number): string {
  * A replacement that deletes a statement. When the statement is alone on its
  * line, the whole line (with its newline) goes.
  */
-function createStatementRemoval(text: string, span: Span): Replacement {
+export function createStatementRemoval(text: string, span: Span): Replacement {
   const lineStart = getLineStart(text, span.from);
   let lineEnd = text.indexOf("\n", span.to);
   if (lineEnd < 0) lineEnd = text.length;
@@ -68,7 +79,7 @@ function createStatementRemoval(text: string, span: Span): Replacement {
   return { from: Math.max(0, lineStart - 1), to: lineEnd, insert: "" };
 }
 
-function removeStatements(text: string, spans: Span[]): string {
+export function removeStatements(text: string, spans: Span[]): string {
   const unique = new Map<string, Span>();
   for (const span of spans) unique.set(`${span.from}:${span.to}`, span);
   // Drop spans contained in another (a member line inside a removed class body).
@@ -77,12 +88,12 @@ function removeStatements(text: string, spans: Span[]): string {
 }
 
 /** Indentation used by top-level statements (that of the last one, or two spaces after the header). */
-function detectStatementIndent(text: string): string {
+export function detectStatementIndent(text: string): string {
   const lines = text.split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
     const trimmed = lines[i].trim();
     if (!trimmed || trimmed.startsWith("```") || trimmed === "---") continue;
-    if (/^classDiagram(-v2)?$/.test(trimmed)) return lines[i].match(/^[ \t]*/)![0] + "  ";
+    if (ANY_HEADER_RE.test(trimmed)) return lines[i].match(/^[ \t]*/)![0] + "  ";
     return lines[i].match(/^[ \t]*/)![0];
   }
   return "";
@@ -90,9 +101,18 @@ function detectStatementIndent(text: string): string {
 
 /** Append statements at the end (before a closing Markdown fence), adding the header to empty text. */
 function appendLines(text: string, diagram: Diagram, lines: string[]): string {
+  return appendStatements(text, diagram.headerEnd, lines, "classDiagram");
+}
+
+/**
+ * Append statements at the end of the diagram (before a closing Markdown
+ * fence) with the indentation of the last statement. Empty text without a
+ * header gets `header` first.
+ */
+export function appendStatements(text: string, headerEnd: number, lines: string[], header: string): string {
   let head = text;
   let tail = "";
-  if (diagram.headerEnd < 0 && head.trim() === "") head = "classDiagram\n";
+  if (headerEnd < 0 && head.trim() === "") head = `${header}\n`;
   const fence = /\n([ \t]*```[ \t]*\n?\s*)$/.exec(head);
   if (fence && head.trimStart().startsWith("```")) {
     tail = head.slice(fence.index + 1);
