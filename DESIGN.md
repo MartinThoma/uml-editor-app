@@ -4,7 +4,7 @@ This file holds the UI, UX and visual design choices. Requirements are in [PRODU
 
 ## Direction
 
-**A drafting table for UML diagrams** (class, sequence, state). Calm paper, crisp ink, one cobalt accent for what is selected or actionable. The diagram is the hero; the chrome stays quiet and small. The diagram itself follows textbook UML notation so it reads correctly in a lecture, a design review or a README.
+**A drafting table for UML diagrams** (class, sequence, state) and Gantt charts. Calm paper, crisp ink, one cobalt accent for what is selected or actionable. The diagram is the hero; the chrome stays quiet and small. The diagram itself follows textbook UML notation so it reads correctly in a lecture, a design review or a README.
 
 ## Principles
 
@@ -30,11 +30,11 @@ This file holds the UI, UX and visual design choices. Requirements are in [PRODU
 ```
 
 - Text pane 38% wide by default, resizable between 18% and 70% with the 6px splitter.
-- Canvas tools float top-left and depend on the diagram type: class diagrams [Class] [Note] [Arrange], sequence diagrams [Participant] [Actor] [Note] [Numbers] (a toggle for `autonumber`), state diagrams [State] [Note] [Arrange]. Zoom controls sit bottom-left; the inspector floats top-right (300px), so the three never collide.
+- Canvas tools float top-left and depend on the diagram type: class diagrams [Class] [Note] [Arrange], sequence diagrams [Participant] [Actor] [Note] [Numbers] (a toggle for `autonumber`), state diagrams [State] [Note] [Arrange], Gantt charts [Task] [Section] [Skip weekends] (a toggle for `excludes weekends`). Zoom controls sit bottom-left; the inspector floats top-right (300px), so the three never collide.
 - The first top-bar button names the open diagram (stacked-sheets icon, name cut with an ellipsis after 180px) and opens the list of saved diagrams: a popover (360px, scrolls after 420px) with one row per diagram, newest change first. A row shows the name and "Type · age" ("Sequence diagram · 5 min ago"); the open one has a bold name, the hover background and a 3px accent bar on the left. Each row ends with Rename (pencil) and Delete (trash) icon buttons; Rename turns the name into a field (Enter or blur saves, Escape cancels, an empty name goes back to the name from the content). A footnote says the diagrams live in this browser only.
-- "New" is a menu: class, sequence or state diagram, each with its header as the hint. Sequence and state diagrams start from a short example (an online order; a document review) whose comments say how to begin. The new diagram opens next to the old ones, and a toast says that the previous diagram is under Diagrams.
+- "New" is a menu: class, sequence or state diagram or Gantt chart, each with its header as the hint. The others start from a short example (an online order; a document review; a website relaunch) whose comments say how to begin. The new diagram opens next to the old ones, and a toast says that the previous diagram is under Diagrams.
 - Each diagram keeps its zoom and pan while the page is open; a diagram opened for the first time zooms to fit.
-- The status bar under the text shows "N classes · M relations" ("N participants · M messages", "N states · M transitions"), or the first problem ("1 error · line 6: …") as a button that jumps to it.
+- The status bar under the text shows "N classes · M relations" ("N participants · M messages", "N states · M transitions", "N tasks · M sections"), or the first problem ("1 error · line 6: …") as a button that jumps to it.
 - **Narrow screens (≤ 760px):** labels in the top bar and canvas tools collapse to icons, text and diagram become two tabs ("Text" shows an error count badge), zoom controls move top-right, and the inspector becomes a bottom sheet (max 58% height). The hidden tab stays laid out (`visibility: hidden`) so downloads still work from the text tab.
 
 ## Interaction
@@ -71,6 +71,18 @@ State diagrams:
 | Double-click a composite state's frame below its title | New state inside it |
 | Drag a state, pseudo-state or note | Move it; dragging a frame moves everything in it |
 | Drag the round handle of the selected state | Add a transition: drop on a state, or on empty space for a new connected state |
+
+Gantt charts:
+
+| Gesture | Effect |
+|---|---|
+| Double-click empty space | New task in that row's section, starting on the date under the pointer, name field open |
+| Double-click a task or section name | Edit it in place |
+| Drag a bar sideways | Change its start (snapped to the date format's finest unit, the bar follows the pointer while dragging) |
+| Drag the right end of a bar | Change its end or duration (the pointer becomes a resize arrow there) |
+| Drag the round handle right of the selected task | Drop on another task's row: that task starts after this one; on empty space: a new task after this one |
+| ← / → on a selected task | One step of the date format earlier or later, usually a day (Shift: a week; six steps when the format has times) |
+| ↑ / ↓ on a selected task | Move it past the neighboring task, or past a section line into that section |
 
 - In-place editors are real text inputs placed exactly over the edited text and scaled with the zoom. Enter (Ctrl/⌘+Enter for notes) or clicking elsewhere commits; Escape cancels. A class name that is empty, invalid or taken is refused with a toast, and the field resets.
 - Inspector fields commit on Enter or blur; Escape resets the field. Each commit is one undo step.
@@ -119,6 +131,16 @@ State diagrams:
 - Transitions: straight solid lines with an open arrowhead, clipped to circles and diamonds; labels at the middle with a paper halo, drawn above the states so a box next to a line never hides its label; parallel transitions fan out like relations.
 - Notes: as in class diagrams, connected to their state with a dashed line.
 
+### Gantt charts
+
+- One 32px row per task, in text order; bars are 20px high with a 3px radius. The task name sits centered in the bar when it fits (with 8px to spare on each side), else 6px right of it.
+- Bars by state: a pale cobalt fill with a cobalt outline; `active` a stronger cobalt fill; `done` gray with a muted outline; `crit` a pale red fill with a red outline (`crit` and `done` together: gray with a red outline). Milestones are 20px diamonds filled with the outline color.
+- Sections: every other section has a faint band behind its rows; its name sits left of the time area in 13px/600. A section without tasks keeps one empty row so it can be selected and filled.
+- Time axis below the rows (above with `topAxis`): a thin line, 5px ticks, labels in 11.5px muted text, and pale grid lines through the rows. Without `tickInterval` the finest interval is chosen whose labels neither overlap nor repeat (an axis that shows only dates never ticks within a day). Excluded days are pale gray columns.
+- `vert` markers: dashed vertical lines across the rows, labeled below the axis.
+- The selected task gets the accent outline and a short accent line at the bar's right end, where it can be resized; the connect handle sits right of the bar and its label.
+- No today line: the picture does not change from one day to the next.
+
 ## Color
 
 All colors are CSS custom properties; dark values apply through `prefers-color-scheme: dark`.
@@ -136,7 +158,7 @@ All colors are CSS custom properties; dark values apply through `prefers-color-s
 | `--danger` | `#b3261e` | `#f28b82` | Errors, delete |
 | `--warning` | `#9a6200` | `#e0b050` | Warnings |
 
-Diagram colors (`--uml-*`, plus `--uml-highlight-opacity` for sequence `rect` backgrounds) are separate so the canvas can follow the theme while **downloads always use the light palette** (white paper, `#272c35` outlines, `#1b1f27` text, `#f1f3f7` headers, `#fff7d1` notes).
+Diagram colors (`--uml-*`, plus `--uml-highlight-opacity` for sequence `rect` backgrounds) are separate so the canvas can follow the theme while **downloads always use the light palette** (white paper, `#272c35` outlines, `#1b1f27` text, `#f1f3f7` headers, `#fff7d1` notes; Gantt bars `#dbe4f8`/`#3f63b8`, active `#b3c7f1`, done `#e4e6ea`, critical `#f8d7d3`/`#b3261e`, section bands `#f3f5f9`, grid `#e3e6eb`, excluded days `#eceef2`).
 
 Syntax highlighting: keywords purple, operators and modifiers cobalt (bold), stereotypes and directions orange, strings green, method names teal, comments gray italic.
 
@@ -153,6 +175,6 @@ A class box (cobalt header bar, two member lines) above a hollow generalization 
 ## Accessibility
 
 - Text contrast ≥ 4.5:1 in both themes; focus ring 2px accent with 2px offset.
-- Canvas is an `application` region with instructions in its label (per diagram type); shapes are focusable buttons with names such as "Class Shape", "Participant Alice", "Message from A to B: Hello", "State Idle", "Transition from Idle to Busy: start" or "Note".
+- Canvas is an `application` region with instructions in its label (per diagram type); shapes are focusable buttons with names such as "Class Shape", "Participant Alice", "Message from A to B: Hello", "State Idle", "Transition from Idle to Busy: start", "Task Design", "Milestone Go live", "Section Build" or "Note".
 - All icon buttons have labels and tooltips that include their shortcut.
 - The help dialog is a native modal `<dialog>` (Escape and backdrop click close it).

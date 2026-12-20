@@ -47,6 +47,16 @@
   --uml-note-stroke: #b09a3e;
   /* Opacity of the color of a sequence diagram's rect highlight. */
   --uml-highlight-opacity: 0.55;
+  /* Gantt charts: task bars by state, section bands, grid lines, excluded days. */
+  --uml-task: #dbe4f8;
+  --uml-task-stroke: #3f63b8;
+  --uml-task-active: #b3c7f1;
+  --uml-task-done: #e4e6ea;
+  --uml-crit: #f8d7d3;
+  --uml-crit-stroke: #b3261e;
+  --uml-band: #f3f5f9;
+  --uml-grid: #e3e6eb;
+  --uml-excluded: #eceef2;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -92,6 +102,15 @@
     --uml-note: #38331f;
     --uml-note-stroke: #8f7d3f;
     --uml-highlight-opacity: 0.22;
+    --uml-task: #26375c;
+    --uml-task-stroke: #7d9de6;
+    --uml-task-active: #33508f;
+    --uml-task-done: #2c313a;
+    --uml-crit: #4a2423;
+    --uml-crit-stroke: #f28b82;
+    --uml-band: #181c22;
+    --uml-grid: #262b33;
+    --uml-excluded: #1f242b;
   }
 }
 
@@ -647,6 +666,16 @@ textarea.field {
 
 .uml-relation {
   cursor: pointer;
+}
+
+/* Gantt bars move sideways; their right end changes the length. */
+.gantt-task {
+  cursor: move;
+  outline: none;
+}
+
+.gantt-grip {
+  cursor: ew-resize;
 }
 
 .connect-handle {

@@ -22,6 +22,9 @@ describe("describeDiagram", () => {
     { id: "state-initial-state-label", text: 'stateDiagram-v2\n  state "Waiting room" as W\n  Other --> W\n  [*] --> W\n', kind: "state", name: "Waiting room" },
     { id: "state-without-start", text: "stateDiagram-v2\n  Idle --> Busy\n", kind: "state", name: "Idle" },
     { id: "state-empty", text: "stateDiagram-v2\n", kind: "state", name: "Untitled" },
+    { id: "gantt-title", text: "gantt\n  title Relaunch\n  Design :2024-01-01, 3d\n", kind: "gantt", name: "Relaunch" },
+    { id: "gantt-first-task", text: "gantt\n  section Plan\n  Design :2024-01-01, 3d\n", kind: "gantt", name: "Design" },
+    { id: "gantt-empty", text: "gantt\n", kind: "gantt", name: "Untitled" },
   ])("$id: names a diagram after its content", ({ text, kind, name }) => {
     expect(describeDiagram(text)).toEqual({ kind, name });
   });
@@ -103,6 +106,12 @@ describe("updateIndex", () => {
     const next = updateIndex(mine, (i) => upsertEntry(i, { id: "b", name: "B", renamed: false, kind: "class", updatedAt: 3 }));
     expect(next.entries.map((e) => e.id)).toEqual(["a", "other", "b"]);
     expect(loadIndex()).toEqual(next);
+  });
+
+  it("keeps the type of every diagram across a reload, Gantt charts included", () => {
+    const kinds = ["class", "sequence", "state", "gantt"] as const;
+    saveIndex({ activeId: null, entries: kinds.map((kind, i) => ({ id: kind, name: kind, renamed: false, kind, updatedAt: i })) });
+    expect(loadIndex()!.entries.map((e) => e.kind)).toEqual(kinds);
   });
 
   it("works in memory when the storage cannot be read", () => {

@@ -92,6 +92,25 @@ export const IconState = () => (
     <rect x="2" y="4" width="12" height="8" rx="3.5" />
   </Icon>
 );
+export const IconTask = () => (
+  <Icon>
+    <rect x="2" y="3" width="7" height="3.5" rx="1" />
+    <rect x="6" y="9.5" width="8" height="3.5" rx="1" />
+  </Icon>
+);
+export const IconSection = () => (
+  <Icon>
+    <path d="M2 3.5h12M2 12.5h12" />
+    <rect x="4.5" y="6.25" width="7" height="3.5" rx="1" />
+  </Icon>
+);
+export const IconWeekend = () => (
+  <Icon>
+    <rect x="2" y="3" width="12" height="11" rx="1.5" />
+    <path d="M2 6.5h12M5 1.75v2.5M11 1.75v2.5" />
+    <path d="M10 8.5h2.5v3.5H10z" fill="currentColor" stroke="none" />
+  </Icon>
+);
 export const IconNumbers = () => (
   <Icon>
     <circle cx="5" cy="8" r="3" />

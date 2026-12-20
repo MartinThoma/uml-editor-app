@@ -16,6 +16,15 @@ export const EXPORT_PALETTE: Record<string, string> = {
   "--uml-note": "#fff7d1",
   "--uml-note-stroke": "#b09a3e",
   "--uml-highlight-opacity": "0.55",
+  "--uml-task": "#dbe4f8",
+  "--uml-task-stroke": "#3f63b8",
+  "--uml-task-active": "#b3c7f1",
+  "--uml-task-done": "#e4e6ea",
+  "--uml-crit": "#f8d7d3",
+  "--uml-crit-stroke": "#b3261e",
+  "--uml-band": "#f3f5f9",
+  "--uml-grid": "#e3e6eb",
+  "--uml-excluded": "#eceef2",
 };
 
 const MARGIN = 20;

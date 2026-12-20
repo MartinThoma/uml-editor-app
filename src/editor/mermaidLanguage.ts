@@ -1,11 +1,12 @@
 /**
- * Syntax highlighting for Mermaid class, sequence and state diagrams (a small
- * stream tokenizer). The header line picks the keyword set.
+ * Syntax highlighting for Mermaid class, sequence and state diagrams and
+ * Gantt charts (a small stream tokenizer). The header line picks the keyword
+ * set.
  */
 import { HighlightStyle, StreamLanguage, syntaxHighlighting, type StringStream } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 
-type Kind = "class" | "sequence" | "state";
+type Kind = "class" | "sequence" | "state" | "gantt";
 
 const KEYWORDS: Record<Kind, Set<string>> = {
   class: new Set(["class", "direction", "namespace", "note", "for", "style", "classDef", "cssClass", "click", "link", "callback"]),
@@ -14,21 +15,32 @@ const KEYWORDS: Record<Kind, Set<string>> = {
     "note", "Note", "left", "right", "of", "over", "activate", "deactivate", "autonumber", "box", "title", "create", "destroy", "link", "links", "properties",
   ]),
   state: new Set(["state", "as", "note", "left", "right", "of", "end", "direction", "classDef", "class", "style"]),
+  gantt: new Set(["active", "done", "crit", "milestone", "vert", "after", "until"]),
 };
+
+/** Gantt statements whose value runs to the end of the line. */
+const GANTT_SETTING_RE = /^(dateFormat|axisFormat|tickInterval|excludes|includes|todayMarker|weekday|weekend|inclusiveEndDates|topAxis|displayMode|click|accTitle|accDescr)(?![\w-])/;
 
 interface State {
   kind: Kind;
   inBody: boolean;
   /** After the `:` of a message, transition or description: the rest of the line is text. */
   inText: boolean;
+  /** Gantt: after a setting keyword (the rest is its value), or after a task's colon (its data). */
+  inSetting: boolean;
+  inData: boolean;
 }
 
 export const mermaidLanguage = StreamLanguage.define<State>({
   name: "mermaid",
-  startState: () => ({ kind: "class", inBody: false, inText: false }),
+  startState: () => ({ kind: "class", inBody: false, inText: false, inSetting: false, inData: false }),
   copyState: (state) => ({ ...state }),
   token(stream, state) {
-    if (stream.sol()) state.inText = false;
+    if (stream.sol()) {
+      state.inText = false;
+      state.inSetting = false;
+      state.inData = false;
+    }
     if (stream.eatSpace()) return null;
     if (stream.match(/^%%.*/)) return "comment";
     if (state.inText) {
@@ -36,12 +48,13 @@ export const mermaidLanguage = StreamLanguage.define<State>({
       state.inText = false;
       return "string";
     }
-    const header = stream.match(/^(classDiagram(-v2)?|sequenceDiagram|stateDiagram(-v2)?)(?![\w-])/) as RegExpMatchArray | null;
+    const header = stream.match(/^(classDiagram(-v2)?|sequenceDiagram|stateDiagram(-v2)?|gantt)(?![\w-])/) as RegExpMatchArray | null;
     if (header) {
-      state.kind = header[1].startsWith("sequence") ? "sequence" : header[1].startsWith("state") ? "state" : "class";
+      state.kind = header[1].startsWith("sequence") ? "sequence" : header[1].startsWith("state") ? "state" : header[1] === "gantt" ? "gantt" : "class";
       state.inBody = false;
       return "keyword";
     }
+    if (state.kind === "gantt") return tokenizeGantt(stream, state);
     if (stream.match(/^"(?:[^"\\]|\\.)*"?/)) return "string";
     if (stream.match(/^<<[^>]*>>/)) return "meta";
     if (state.kind === "class") return tokenizeClass(stream, state);
@@ -69,6 +82,41 @@ export const mermaidLanguage = StreamLanguage.define<State>({
   },
   languageData: { commentTokens: { line: "%%" } },
 });
+
+function tokenizeGantt(stream: StringStream, state: State): string | null {
+  if (state.inSetting) {
+    stream.skipToEnd();
+    return "atom";
+  }
+  if (state.inData) {
+    if (stream.match(/^,/)) return "punctuation";
+    if (stream.match(/^[^,\s]+/)) {
+      const word = stream.current();
+      if (KEYWORDS.gantt.has(word)) return "keyword";
+      // Dates, times and durations.
+      return /^[\d][\d:./-]*(ms|[smhdwMy])?$/.test(word) ? "atom" : "variableName";
+    }
+    stream.next();
+    return null;
+  }
+  const atLineStart = stream.column() === stream.indentation();
+  if (atLineStart && stream.match(/^(title|section)(?![\w-])/)) {
+    state.inText = true;
+    return "keyword";
+  }
+  if (atLineStart && stream.match(GANTT_SETTING_RE)) {
+    state.inSetting = true;
+    return "keyword";
+  }
+  if (stream.eat(":")) {
+    state.inData = true;
+    return "punctuation";
+  }
+  // A task's name runs up to its colon.
+  if (stream.match(/^[^:]+/)) return "className";
+  stream.next();
+  return null;
+}
 
 function tokenizeClass(stream: StringStream, state: State): string | null {
   if (stream.match(/^(<\||\*|o|<|\(\))?(--|\.\.)(\|>|\*|o(?=[\s"]|$)|>|\(\))?/)) return "operator";

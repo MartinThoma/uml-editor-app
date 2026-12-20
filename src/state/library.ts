@@ -5,6 +5,7 @@
  * and `openLibrary` read and write storage.
  */
 import { detectDiagramKind, type DiagramKind } from "../common/source";
+import { parseGanttDiagram } from "../gantt/parser";
 import { parseSequenceDiagram } from "../sequence/parser";
 import { parseStateDiagram } from "../statechart/parser";
 import { parseDiagram } from "../uml/parser";
@@ -29,8 +30,9 @@ export function createDiagramId(): string {
 }
 
 /**
- * The type and a name for the list: a sequence diagram's title (or its first
- * participants), the first class, or the state the diagram starts in.
+ * The type and a name for the list: a sequence diagram's or Gantt chart's
+ * title (or its first participants or task), the first class, or the state
+ * the diagram starts in.
  */
 export function describeDiagram(text: string): { kind: DiagramKind; name: string } {
   const kind = detectDiagramKind(text);
@@ -38,6 +40,10 @@ export function describeDiagram(text: string): { kind: DiagramKind; name: string
     const diagram = parseSequenceDiagram(text);
     const participants = diagram.participants.slice(0, 3).map((p) => p.label ?? p.id);
     return { kind, name: diagram.title || participants.join(", ") || UNTITLED };
+  }
+  if (kind === "gantt") {
+    const diagram = parseGanttDiagram(text);
+    return { kind, name: diagram.title || diagram.tasks[0]?.name || diagram.sections[0]?.name || UNTITLED };
   }
   if (kind === "state") {
     const diagram = parseStateDiagram(text);

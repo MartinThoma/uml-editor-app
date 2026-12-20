@@ -129,7 +129,7 @@ export function listStoredDiagramIds(): string[] {
 }
 
 function checkKind(value: unknown): value is DiagramKind {
-  return value === "class" || value === "sequence" || value === "state";
+  return value === "class" || value === "sequence" || value === "state" || value === "gantt";
 }
 
 /** The stored index, keeping only well-formed entries; null if there is none. */

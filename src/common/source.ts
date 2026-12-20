@@ -48,17 +48,18 @@ export function createSpan(base: number, indices: [number, number] | undefined):
   return { from: base + indices[0], to: base + indices[1] };
 }
 
-export type DiagramKind = "class" | "sequence" | "state";
+export type DiagramKind = "class" | "sequence" | "state" | "gantt";
 
 /** Header line of each diagram type, as written for a new diagram. */
 export const DIAGRAM_HEADERS: Record<DiagramKind, string> = {
   class: "classDiagram",
   sequence: "sequenceDiagram",
   state: "stateDiagram-v2",
+  gantt: "gantt",
 };
 
 /** Matches the header of any supported diagram type. */
-export const ANY_HEADER_RE = /^(classDiagram(-v2)?|sequenceDiagram|stateDiagram(-v2)?)$/;
+export const ANY_HEADER_RE = /^(classDiagram(-v2)?|sequenceDiagram|stateDiagram(-v2)?|gantt)$/;
 
 /**
  * Which kind of diagram the text is, from its header. Text without a known
@@ -71,6 +72,7 @@ export function detectDiagramKind(text: string): DiagramKind {
     if (!t || t.startsWith("%%") || t.startsWith("```")) continue;
     if (/^sequenceDiagram\b/.test(t)) return "sequence";
     if (/^stateDiagram(-v2)?\b/.test(t)) return "state";
+    if (/^gantt\b/.test(t)) return "gantt";
     return "class";
   }
   return "class";

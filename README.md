@@ -1,6 +1,6 @@
 # UML Editor
 
-Write UML class, sequence and state diagrams as [Mermaid](https://mermaid.js.org/) text on the left, edit them visually on the right, and download SVG or PNG. Runs entirely in your browser, installs as an app and works offline.
+Write UML class, sequence and state diagrams and Gantt charts as [Mermaid](https://mermaid.js.org/) text on the left, edit them visually on the right, and download SVG or PNG. Runs entirely in your browser, installs as an app and works offline.
 
 **Use it:** https://martinthoma.github.io/uml-editor-app/
 
@@ -15,7 +15,7 @@ classDiagram
   Shape <|-- Rectangle
 ```
 
-- Type Mermaid [`classDiagram`](https://mermaid.js.org/syntax/classDiagram.html), [`sequenceDiagram`](https://mermaid.js.org/syntax/sequenceDiagram.html) or [`stateDiagram-v2`](https://mermaid.js.org/syntax/stateDiagram.html) text, or double-click the canvas, drag the connect handle, and edit names, messages and labels in place. Canvas edits change the text; positions stay out of it.
+- Type Mermaid [`classDiagram`](https://mermaid.js.org/syntax/classDiagram.html), [`sequenceDiagram`](https://mermaid.js.org/syntax/sequenceDiagram.html), [`stateDiagram-v2`](https://mermaid.js.org/syntax/stateDiagram.html) or [`gantt`](https://mermaid.js.org/syntax/gantt.html) text, or double-click the canvas, drag the connect handle (or a Gantt bar), and edit names, messages and labels in place. Canvas edits change the text; positions stay out of it.
 - Keep several diagrams: they are saved in your browser (localStorage) and the "Diagrams" menu switches, renames and deletes them.
 - Download as SVG (font embedded), PNG (2×) or `.mmd`.
 - Press `?` in the app for shortcuts, the version and help.

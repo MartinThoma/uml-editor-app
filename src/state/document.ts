@@ -120,11 +120,11 @@ function listPositionedIds(text: string): string[] {
 
 /**
  * Give every shape of the parsed text a position, keeping existing ones.
- * Sequence diagrams are laid out from the text alone and store nothing.
+ * Sequence diagrams and Gantt charts are laid out from the text alone and store nothing.
  */
 function completePositions(previous: Snapshot | null, text: string, positions: Positions): Positions {
   const kind = detectDiagramKind(text);
-  if (kind === "sequence") return positions;
+  if (kind === "sequence" || kind === "gantt") return positions;
   let next = positions;
   if (previous && detectDiagramKind(previous.text) === kind) next = transferRenamedPosition(listPositionedIds(previous.text), listPositionedIds(text), next);
   let ids: string[];

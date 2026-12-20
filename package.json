@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Write UML class, sequence and state diagrams as text, edit them visually, download SVG or PNG. Offline-capable PWA.",
+  "description": "Write UML class, sequence and state diagrams and Gantt charts as text, edit them visually, download SVG or PNG. Offline-capable PWA.",
   "license": "MIT",
   "scripts": {
     "dev": "vite",

@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DiagramCanvasHandle } from "./canvas/DiagramCanvas";
 import { NEW_DIAGRAM_TEXT } from "./common/samples";
 import { DIAGRAM_HEADERS, detectDiagramKind, type DiagramKind } from "./common/source";
+import { listRowTasks, type GanttDiagram } from "./gantt/model";
+import { parseGanttDiagram } from "./gantt/parser";
 import { TextEditor, type TextEditorHandle } from "./editor/TextEditor";
 import { createFileStem, createPngBlob, createSvgExport, downloadBlob } from "./export/exportDiagram";
 import { ClassPane } from "./panes/ClassPane";
+import { GanttPane } from "./panes/GanttPane";
 import { SequencePane } from "./panes/SequencePane";
 import type { PaneHandle, PaneProps } from "./panes/shared";
 import { StatePane } from "./panes/StatePane";
@@ -40,20 +43,33 @@ import { parseDiagram } from "./uml/parser";
 const VERSION = __APP_VERSION__;
 
 /** The text parsed as the diagram type its header names. */
-type ParsedDiagram = { kind: "class"; diagram: Diagram } | { kind: "sequence"; diagram: SequenceDiagram } | { kind: "state"; diagram: StateDiagram };
+type ParsedDiagram =
+  | { kind: "class"; diagram: Diagram }
+  | { kind: "sequence"; diagram: SequenceDiagram }
+  | { kind: "state"; diagram: StateDiagram }
+  | { kind: "gantt"; diagram: GanttDiagram };
 
 function parseAnyDiagram(text: string): ParsedDiagram {
   const kind = detectDiagramKind(text);
   if (kind === "sequence") return { kind, diagram: parseSequenceDiagram(text) };
   if (kind === "state") return { kind, diagram: parseStateDiagram(text) };
+  if (kind === "gantt") return { kind, diagram: parseGanttDiagram(text) };
   return { kind, diagram: parseDiagram(text) };
 }
 
-const KIND_NAMES: Record<DiagramKind, string> = { class: "class diagram", sequence: "sequence diagram", state: "state diagram" };
+const KIND_NAMES: Record<DiagramKind, string> = { class: "class diagram", sequence: "sequence diagram", state: "state diagram", gantt: "Gantt chart" };
+
+/** The title of a downloaded SVG; Gantt charts are no UML. */
+const SVG_TITLES: Record<DiagramKind, string> = { class: "UML class diagram", sequence: "UML sequence diagram", state: "UML state diagram", gantt: "Gantt chart" };
+
+function formatKindName(kind: DiagramKind): string {
+  return KIND_NAMES[kind][0].toUpperCase() + KIND_NAMES[kind].slice(1);
+}
 
 function checkDiagramEmpty(parsed: ParsedDiagram): boolean {
   if (parsed.kind === "class") return parsed.diagram.classes.length === 0 && parsed.diagram.notes.length === 0;
   if (parsed.kind === "sequence") return parsed.diagram.participants.length === 0;
+  if (parsed.kind === "gantt") return parsed.diagram.tasks.length === 0 && parsed.diagram.sections.length === 0;
   return parsed.diagram.states.length === 0;
 }
 
@@ -65,6 +81,7 @@ function formatCount(count: number, singular: string, plural = `${singular}s`): 
 function createSummary(parsed: ParsedDiagram): string {
   if (parsed.kind === "class") return `${formatCount(parsed.diagram.classes.length, "class", "classes")} · ${formatCount(parsed.diagram.relations.length, "relation")}`;
   if (parsed.kind === "sequence") return `${formatCount(parsed.diagram.participants.length, "participant")} · ${formatCount(parsed.diagram.messages.length, "message")}`;
+  if (parsed.kind === "gantt") return `${formatCount(listRowTasks(parsed.diagram).length, "task")} · ${formatCount(parsed.diagram.sections.length, "section")}`;
   const states = parsed.diagram.states.filter((s) => s.kind !== "start" && s.kind !== "end");
   return `${formatCount(states.length, "state")} · ${formatCount(parsed.diagram.transitions.length, "transition")}`;
 }
@@ -73,15 +90,19 @@ function createSummary(parsed: ParsedDiagram): string {
 function getDownloadNames(parsed: ParsedDiagram, entry: DiagramEntry | undefined): { stem: string; title: string } {
   if (entry?.renamed) {
     const stem = entry.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    if (stem) return { stem, title: `UML ${KIND_NAMES[parsed.kind]}: ${entry.name}` };
+    if (stem) return { stem, title: `${SVG_TITLES[parsed.kind]}: ${entry.name}` };
   }
-  if (parsed.kind === "class") return { stem: createFileStem(parsed.diagram.classes[0]?.name), title: "UML class diagram" };
+  if (parsed.kind === "class") return { stem: createFileStem(parsed.diagram.classes[0]?.name), title: SVG_TITLES.class };
   if (parsed.kind === "sequence") {
     const title = parsed.diagram.title;
-    return { stem: createFileStem(title ?? undefined, "sequence-diagram"), title: title ? `UML sequence diagram: ${title}` : "UML sequence diagram" };
+    return { stem: createFileStem(title ?? undefined, "sequence-diagram"), title: title ? `${SVG_TITLES.sequence}: ${title}` : SVG_TITLES.sequence };
+  }
+  if (parsed.kind === "gantt") {
+    const title = parsed.diagram.title;
+    return { stem: createFileStem(title ?? undefined, "gantt-chart"), title: title ? `${SVG_TITLES.gantt}: ${title}` : SVG_TITLES.gantt };
   }
   const first = parsed.diagram.states.find((s) => s.kind !== "start" && s.kind !== "end");
-  return { stem: createFileStem(first?.name, "state-diagram"), title: "UML state diagram" };
+  return { stem: createFileStem(first?.name, "state-diagram"), title: SVG_TITLES.state };
 }
 
 interface BeforeInstallPromptEvent extends Event {
@@ -109,9 +130,9 @@ function NewMenu({ onPick, onClose }: { onPick: (kind: DiagramKind) => void; onC
   }, []);
   return (
     <div ref={ref} className="menu" role="menu" aria-label="New diagram">
-      {(["class", "sequence", "state"] as const).map((kind) => (
+      {(["class", "sequence", "state", "gantt"] as const).map((kind) => (
         <button key={kind} type="button" role="menuitem" onClick={() => onPick(kind)}>
-          <span>{KIND_NAMES[kind][0].toUpperCase() + KIND_NAMES[kind].slice(1)}</span>
+          <span>{formatKindName(kind)}</span>
           <span className="menu-hint">{DIAGRAM_HEADERS[kind]}</span>
         </button>
       ))}
@@ -200,7 +221,7 @@ function DiagramsMenu({
       <ul className="diagram-list">
         {entries.map((entry) => {
           const active = entry.id === activeId;
-          const meta = [KIND_NAMES[entry.kind][0].toUpperCase() + KIND_NAMES[entry.kind].slice(1), formatAge(entry.updatedAt)].filter(Boolean).join(" · ");
+          const meta = [formatKindName(entry.kind), formatAge(entry.updatedAt)].filter(Boolean).join(" · ");
           return (
             <li key={entry.id} className={`diagram-row${active ? " is-active" : ""}`}>
               {editing === entry.id ? (
@@ -662,6 +683,7 @@ export function App() {
           {parsed.kind === "class" && <ClassPane key={`${doc.id}:class`} ref={paneRef} {...paneProps} diagram={parsed.diagram} />}
           {parsed.kind === "sequence" && <SequencePane key={`${doc.id}:sequence`} ref={paneRef} {...paneProps} diagram={parsed.diagram} />}
           {parsed.kind === "state" && <StatePane key={`${doc.id}:state`} ref={paneRef} {...paneProps} diagram={parsed.diagram} />}
+          {parsed.kind === "gantt" && <GanttPane key={`${doc.id}:gantt`} ref={paneRef} {...paneProps} diagram={parsed.diagram} />}
           <div className="zoom-tools" role="toolbar" aria-label="Zoom">
             <button type="button" className="icon-btn" aria-label="Zoom out" title="Zoom out (-)" onClick={() => canvasRef.current?.zoomBy(1 / 1.2)}>
               <IconZoomOut />

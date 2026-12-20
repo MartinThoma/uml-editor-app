@@ -46,6 +46,13 @@ const GESTURES: Record<DiagramKind, [string, string][]> = {
     ["Drag a composite state's frame", "Move it with everything inside"],
     ["Drag the round handle of a selected state", "Add a transition to another state, or drop on empty space for a new connected state"],
   ],
+  gantt: [
+    ["Double-click empty space", "Add a task there: in that row's section, starting on that date"],
+    ["Double-click a task or section name", "Edit it in place"],
+    ["Drag a bar sideways", "Change its start date"],
+    ["Drag the right end of a bar", "Change its end or duration"],
+    ["Drag the round handle of a selected task", "Let the task you drop it on start after this one, or drop on empty space for a new task after it"],
+  ],
 };
 
 const SYNTAX: Record<DiagramKind, [string, string][]> = {
@@ -82,12 +89,25 @@ const SYNTAX: Record<DiagramKind, [string, string][]> = {
     ["state Active {\n  [*] --> Running\n}", "Composite state with its own initial state"],
     ["note right of Busy : Text", "A note next to a state"],
   ],
+  gantt: [
+    ["dateFormat YYYY-MM-DD", "How dates are written (also HH:mm, DD.MM.YYYY, …)"],
+    ["section Design", "A section: the tasks below belong to it"],
+    ["Research :res, 2024-01-01, 5d", "Task with an id, a start date and a duration (h, d, w, M, y)"],
+    ["Sketches :after res, 3d", "Starts when the task with the id res ends"],
+    ["Review :2d", "Starts when the task above ends"],
+    ["Build :2024-01-08, 2024-01-20", "Start and end date"],
+    ["Fix :crit, active, 3d", "Tags first: done, active, crit, milestone"],
+    ["Release :milestone, 2024-02-01, 0d", "A milestone"],
+    ["excludes weekends", "Durations skip weekends (also dates and weekdays)"],
+    ["axisFormat %d %b", "Axis labels (d3 format codes)"],
+  ],
 };
 
 const ABOUT: Record<DiagramKind, { name: string; url: string }> = {
   class: { name: "Mermaid class diagram", url: "https://mermaid.js.org/syntax/classDiagram.html" },
   sequence: { name: "Mermaid sequence diagram", url: "https://mermaid.js.org/syntax/sequenceDiagram.html" },
   state: { name: "Mermaid state diagram", url: "https://mermaid.js.org/syntax/stateDiagram.html" },
+  gantt: { name: "Mermaid Gantt chart", url: "https://mermaid.js.org/syntax/gantt.html" },
 };
 
 function Keys({ shortcut }: { shortcut: Shortcut }) {
@@ -153,8 +173,8 @@ export function HelpDialog({ open, kind, version, onClose, onCheckForUpdates }: 
 
         <section className="help-about" aria-label="About">
           <p>
-            <strong>UML Editor</strong> draws class, sequence and state diagrams from Mermaid text. The first line picks the type: <code>classDiagram</code>,{" "}
-            <code>sequenceDiagram</code> or <code>stateDiagram-v2</code>. Everything runs in your browser and works offline; your diagrams are saved on this device
+            <strong>UML Editor</strong> draws class, sequence and state diagrams and Gantt charts from Mermaid text. The first line picks the type:{" "}
+            <code>classDiagram</code>, <code>sequenceDiagram</code>, <code>stateDiagram-v2</code> or <code>gantt</code>. Everything runs in your browser and works offline; your diagrams are saved on this device
             (switch between them under Diagrams) and never uploaded.
           </p>
           <dl className="facts">
